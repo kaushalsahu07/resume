@@ -25,7 +25,11 @@ export default function DarkGridTemplate({ portfolio }: { portfolio: Portfolio }
   const name = portfolio.headline || 'Developer'
   const summary = portfolio.summary || 'Full-stack developer focused on building polished digital experiences, resilient product systems, and thoughtful interfaces customers actually enjoy using.'
   const currentRole = portfolio.experience?.[0]
-  const emailLink = (portfolio.links || []).find((link) => link.url.startsWith('mailto:') || link.label.toLowerCase().includes('email'))
+  const validLinks = (portfolio.links || []).filter((link) => {
+    const u = (link.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
+  const emailLink = validLinks.find((link) => link.url.startsWith('mailto:') || link.label.toLowerCase().includes('email'))
 
   const groupedSkills = (portfolio.skills || []).reduce((acc, skill) => {
     const category = skill.category || 'Core Technologies'
@@ -405,20 +409,22 @@ export default function DarkGridTemplate({ portfolio }: { portfolio: Portfolio }
             </div>
             <h2 className="mt-5 text-3xl font-black tracking-tight text-white sm:text-5xl">Let’s build something memorable.</h2>
             <p className="mt-4 text-sm leading-relaxed text-zinc-300">Open to product, engineering, and design collaborations that value craft, clarity, and measurable outcomes.</p>
-            <div className="mt-8 flex justify-center">
-              <a
-                href={emailLink ? emailLink.url : `mailto:hello@example.com?subject=Hello%20${encodeURIComponent(name)}`}
-                className="inline-flex items-center gap-2 rounded-full bg-emerald-400 px-7 py-3.5 text-sm font-bold uppercase tracking-[0.18em] text-[#041b14] transition hover:bg-emerald-300"
-              >
-                <Send className="h-4 w-4" />
-                Contact me
-              </a>
-            </div>
+            {emailLink && (
+              <div className="mt-8 flex justify-center">
+                <a
+                  href={emailLink.url}
+                  className="inline-flex items-center gap-2 rounded-full bg-emerald-400 px-7 py-3.5 text-sm font-bold uppercase tracking-[0.18em] text-[#041b14] transition hover:bg-emerald-300"
+                >
+                  <Send className="h-4 w-4" />
+                  Contact me
+                </a>
+              </div>
+            )}
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
-            {portfolio.links && portfolio.links.length > 0 ? (
-              portfolio.links.map((link) => (
+          {validLinks.length > 0 && (
+            <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+              {validLinks.map((link) => (
                 <a
                   key={link.id}
                   href={link.url}
@@ -429,18 +435,9 @@ export default function DarkGridTemplate({ portfolio }: { portfolio: Portfolio }
                 >
                   <SocialIcon url={link.url} label={link.label} className="h-4 w-4" />
                 </a>
-              ))
-            ) : (
-              <>
-                <a href="https://github.com" target="_blank" rel="noreferrer" aria-label="GitHub" className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/20 bg-[#091512] text-zinc-300 transition hover:border-emerald-400 hover:bg-emerald-400 hover:text-[#041b14]">
-                  <SocialIcon url="https://github.com" label="GitHub" className="h-4 w-4" />
-                </a>
-                <a href="https://linkedin.com" target="_blank" rel="noreferrer" aria-label="LinkedIn" className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/20 bg-[#091512] text-zinc-300 transition hover:border-emerald-400 hover:bg-emerald-400 hover:text-[#041b14]">
-                  <SocialIcon url="https://linkedin.com" label="LinkedIn" className="h-4 w-4" />
-                </a>
-              </>
-            )}
-          </div>
+              ))}
+            </div>
+          )}
 
           <div className="mt-10 text-center text-[10px] uppercase tracking-[0.2em] text-zinc-500">
             © {new Date().getFullYear()} {name}

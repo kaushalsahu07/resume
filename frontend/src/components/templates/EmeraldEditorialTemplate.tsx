@@ -5,9 +5,12 @@ import { SocialIcon } from '../common/SocialIcon'
 export default function EmeraldEditorialTemplate({ portfolio }: { portfolio: Portfolio }) {
   const name = portfolio.headline || 'Rosie'
   const summary = portfolio.summary || 'I design beautiful, user-friendly digital experiences that help brands grow.'
-  const links = portfolio.links || []
-  const socialLinks = links.filter((link) => /github|linkedin|dribbble|behance|instagram|x|twitter|mail/i.test(link.url + ' ' + link.label))
-  const primaryEmail = links.find((link) => link.url.startsWith('mailto:'))?.url || 'mailto:hello@example.com'
+  const links = (portfolio.links || []).filter((l) => {
+    const u = (l.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
+  const socialLinks = links.filter((link) => !link.url.startsWith('mailto:') && link.label.toLowerCase() !== 'email')
+  const primaryEmail = links.find((link) => link.url.startsWith('mailto:') || link.label.toLowerCase().includes('email'))?.url
 
   const navItems = [
     { label: 'Home', href: '#home' },
@@ -37,7 +40,7 @@ export default function EmeraldEditorialTemplate({ portfolio }: { portfolio: Por
             </nav>
 
             <a
-              href={primaryEmail}
+              href={primaryEmail || '#contact'}
               className="inline-flex items-center justify-center rounded-full bg-[#ff4d92] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white shadow-[0_10px_20px_rgba(255,77,146,0.22)]"
             >
               Let&apos;s Talk
@@ -69,16 +72,30 @@ export default function EmeraldEditorialTemplate({ portfolio }: { portfolio: Por
                   <a href="#projects" className="inline-flex w-full items-center justify-center rounded-full bg-[#ff4d92] px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white shadow-[0_14px_25px_rgba(255,77,146,0.28)] sm:w-auto sm:px-6">
                     View My Work
                   </a>
-                  <a href={primaryEmail} className="inline-flex w-full items-center justify-center rounded-full border border-[#1b1b1b]/20 bg-white/20 px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#1b1b1b] sm:w-auto sm:px-6">
-                    Download CV
-                  </a>
+                  {primaryEmail && (
+                    <a href={primaryEmail} className="inline-flex w-full items-center justify-center rounded-full border border-[#1b1b1b]/20 bg-white/20 px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#1b1b1b] sm:w-auto sm:px-6">
+                      Contact Me
+                    </a>
+                  )}
                 </div>
 
-                <div className="mt-8 flex items-center gap-2 text-[#1b1b1b] sm:mt-10">
-                  <span className="text-[1.2rem] font-black sm:text-[1.7rem]">Be</span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#1b1b1b]/20 bg-white/25 text-[11px] sm:h-9 sm:w-9 sm:text-[12px]">in</span>
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1b1b1b] text-[11px] text-white sm:h-8 sm:w-8 sm:text-[12px]">◎</span>
-                </div>
+                {links.length > 0 && (
+                  <div className="mt-8 flex flex-wrap items-center gap-2 text-[#1b1b1b] sm:mt-10">
+                    {links.slice(0, 4).map((link) => (
+                      <a
+                        key={link.id}
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={link.label}
+                        title={link.label}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#1b1b1b]/20 bg-white/30 text-[#1b1b1b] hover:bg-[#1b1b1b] hover:text-white transition"
+                      >
+                        <SocialIcon url={link.url} label={link.label} className="w-3.5 h-3.5" />
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="relative mx-auto w-full max-w-[620px] pt-2">
@@ -273,14 +290,16 @@ export default function EmeraldEditorialTemplate({ portfolio }: { portfolio: Por
                   <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#ff4d92]">Contact</div>
                   <h2 className="mt-2 text-2xl font-black tracking-[-0.06em] text-[#1b1b1b] sm:text-4xl">Let&apos;s build something memorable.</h2>
                 </div>
-                <a href={primaryEmail} className="inline-flex items-center justify-center rounded-full bg-[#ff4d92] px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white shadow-[0_12px_24px_rgba(255,77,146,0.22)]">
-                  Contact me
-                </a>
+                {primaryEmail && (
+                  <a href={primaryEmail} className="inline-flex items-center justify-center rounded-full bg-[#ff4d92] px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white shadow-[0_12px_24px_rgba(255,77,146,0.22)]">
+                    Contact me
+                  </a>
+                )}
               </div>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                {socialLinks.length > 0 ? (
-                  socialLinks.map((link) => (
+              {(socialLinks.length > 0 || links.length > 0) && (
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  {(socialLinks.length > 0 ? socialLinks : links).map((link) => (
                     <a
                       key={link.id}
                       href={link.url}
@@ -291,20 +310,9 @@ export default function EmeraldEditorialTemplate({ portfolio }: { portfolio: Por
                       <SocialIcon url={link.url} label={link.label} className="w-3.5 h-3.5" />
                       {link.label}
                     </a>
-                  ))
-                ) : (
-                  <>
-                    <a href="https://github.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-[#f0c9d8] bg-white/50 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#1b1b1b]">
-                      <SocialIcon url="https://github.com" label="GitHub" className="w-3.5 h-3.5" />
-                      GitHub
-                    </a>
-                    <a href="https://linkedin.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-[#f0c9d8] bg-white/50 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#1b1b1b]">
-                      <SocialIcon url="https://linkedin.com" label="LinkedIn" className="w-3.5 h-3.5" />
-                      LinkedIn
-                    </a>
-                  </>
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </footer>
         </main>

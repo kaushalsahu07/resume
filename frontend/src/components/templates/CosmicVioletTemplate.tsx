@@ -58,7 +58,11 @@ export default function CosmicVioletTemplate({ portfolio }: { portfolio: Portfol
     return acc
   }, {} as Record<string, typeof portfolio.skills>)
 
-  const emailLink = (portfolio.links || []).find(l => l.url.startsWith('mailto:') || l.label.toLowerCase().includes('email'))
+  const validLinks = (portfolio.links || []).filter((l) => {
+    const u = (l.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
+  const emailLink = validLinks.find(l => l.url.startsWith('mailto:') || l.label.toLowerCase().includes('email'))
   const currentRole = portfolio.experience?.[0]
 
   const navItems = [
@@ -292,9 +296,9 @@ export default function CosmicVioletTemplate({ portfolio }: { portfolio: Portfol
                 </a>
 
                 {/* Quick Social Icons Row */}
-                <div className="flex items-center gap-2 pt-1 sm:pt-0">
-                  {portfolio.links && portfolio.links.length > 0 ? (
-                    portfolio.links.slice(0, 3).map((link) => (
+                {validLinks.length > 0 && (
+                  <div className="flex items-center gap-2 pt-1 sm:pt-0">
+                    {validLinks.slice(0, 3).map((link) => (
                       <a
                         key={link.id}
                         href={link.url}
@@ -306,32 +310,9 @@ export default function CosmicVioletTemplate({ portfolio }: { portfolio: Portfol
                       >
                         <SocialIcon url={link.url} label={link.label} className="w-4 h-4" />
                       </a>
-                    ))
-                  ) : (
-                    <>
-                      <a
-                        href="https://github.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-10 h-10 rounded-full bg-white/5 hover:bg-purple-600/80 border border-purple-500/30 text-purple-300 hover:text-white flex items-center justify-center transition-all hover:scale-105"
-                        title="GitHub"
-                        aria-label="GitHub"
-                      >
-                        <SocialIcon url="https://github.com" label="GitHub" className="w-4 h-4" />
-                      </a>
-                      <a
-                        href="https://linkedin.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-10 h-10 rounded-full bg-white/5 hover:bg-purple-600/80 border border-purple-500/30 text-purple-300 hover:text-white flex items-center justify-center transition-all hover:scale-105"
-                        title="LinkedIn"
-                        aria-label="LinkedIn"
-                      >
-                        <SocialIcon url="https://linkedin.com" label="LinkedIn" className="w-4 h-4" />
-                      </a>
-                    </>
-                  )}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -815,21 +796,23 @@ export default function CosmicVioletTemplate({ portfolio }: { portfolio: Portfol
             </p>
 
             {/* Main Email CTA Button */}
-            <div className="pt-2 sm:pt-4">
-              <a
-                href={emailLink ? emailLink.url : `mailto:hello@example.com?subject=Hello%20${encodeURIComponent(name)}`}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm shadow-xl shadow-purple-900/60 hover:shadow-purple-700/80 hover:scale-105 active:scale-95 transition-all"
-              >
-                <Send className="w-4 h-4" />
-                <span>Say Hello Directly</span>
-              </a>
-            </div>
+            {emailLink && (
+              <div className="pt-2 sm:pt-4">
+                <a
+                  href={emailLink.url}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm shadow-xl shadow-purple-900/60 hover:shadow-purple-700/80 hover:scale-105 active:scale-95 transition-all"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Say Hello Directly</span>
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Social Links Bar */}
-          <div className="flex flex-wrap justify-center items-center gap-3 sm:gap-4 pt-1">
-            {portfolio.links && portfolio.links.length > 0 ? (
-              portfolio.links.map((link) => (
+          {validLinks.length > 0 && (
+            <div className="flex flex-wrap justify-center items-center gap-3 sm:gap-4 pt-1">
+              {validLinks.map((link) => (
                 <a
                   key={link.id}
                   href={link.url}
@@ -841,30 +824,9 @@ export default function CosmicVioletTemplate({ portfolio }: { portfolio: Portfol
                 >
                   <SocialIcon url={link.url} label={link.label} className="w-4 h-4 sm:w-5 sm:h-5" />
                 </a>
-              ))
-            ) : (
-              <>
-                <a
-                  href="https://github.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/5 hover:bg-purple-600 border border-purple-500/30 hover:border-purple-500 text-white/80 hover:text-white flex items-center justify-center transition-all shadow-sm hover:scale-110 active:scale-95"
-                  aria-label="GitHub"
-                >
-                  <SocialIcon url="https://github.com" label="GitHub" className="w-4 h-4 sm:w-5 sm:h-5" />
-                </a>
-                <a
-                  href="https://linkedin.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/5 hover:bg-purple-600 border border-purple-500/30 hover:border-purple-500 text-white/80 hover:text-white flex items-center justify-center transition-all shadow-sm hover:scale-110 active:scale-95"
-                  aria-label="LinkedIn"
-                >
-                  <SocialIcon url="https://linkedin.com" label="LinkedIn" className="w-4 h-4 sm:w-5 sm:h-5" />
-                </a>
-              </>
-            )}
-          </div>
+              ))}
+            </div>
+          )}
 
           {/* Copyright Signature */}
           <div className="pt-6 sm:pt-8 border-t border-purple-500/20 text-[11px] sm:text-xs text-purple-300/50">

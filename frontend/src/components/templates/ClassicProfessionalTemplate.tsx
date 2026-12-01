@@ -3,6 +3,11 @@ import type { Portfolio } from '../../types/portfolio'
 import { SocialIcon } from '../common/SocialIcon'
 
 export default function ClassicProfessionalTemplate({ portfolio }: { portfolio: Portfolio }) {
+  const validLinks = (portfolio.links || []).filter((l) => {
+    const u = (l.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
+
   return (
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 font-sans selection:bg-slate-200">
       <div className="max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-16">
@@ -22,9 +27,9 @@ export default function ClassicProfessionalTemplate({ portfolio }: { portfolio: 
             )}
           </div>
         </div>
-        {portfolio.links?.length > 0 && (
+        {validLinks.length > 0 && (
           <div className="flex flex-wrap gap-3 text-xs sm:text-sm font-medium">
-            {portfolio.links.map(link => (
+            {validLinks.map(link => (
               <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="text-primary hover:underline flex items-center gap-1.5">
                 <SocialIcon url={link.url} label={link.label} className="w-3.5 h-3.5" />
                 {link.label}

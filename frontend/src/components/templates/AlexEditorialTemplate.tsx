@@ -5,9 +5,12 @@ import { SocialIcon } from '../common/SocialIcon'
 export default function AlexEditorialTemplate({ portfolio }: { portfolio: Portfolio }) {
   const name = portfolio.headline || 'Alex Chen'
   const summary = portfolio.summary || 'Full stack developer specializing in React, Node.js, and TypeScript. Fast, accessible, and built to scale.'
-  const links = portfolio.links || []
-  const socialLinks = links.filter((link) => /github|linkedin|twitter|x|dribbble|mail/i.test(link.url + ' ' + link.label))
-  const primaryEmail = links.find((link) => link.url.startsWith('mailto:'))?.url || 'mailto:hello@example.com'
+  const links = (portfolio.links || []).filter((l) => {
+    const u = (l.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
+  const socialLinks = links.filter((link) => !link.url.startsWith('mailto:') && link.label.toLowerCase() !== 'email')
+  const primaryEmail = links.find((link) => link.url.startsWith('mailto:') || link.label.toLowerCase().includes('email'))?.url
   const currentRole = portfolio.experience?.[0]
 
   const navItems = [
@@ -66,7 +69,7 @@ export default function AlexEditorialTemplate({ portfolio }: { portfolio: Portfo
             </div>
 
             <a
-              href={primaryEmail}
+              href={primaryEmail || '#contact'}
               className="px-4 py-2 border border-[#00ff41] text-[#00ff41] hover:bg-[#00ff41] hover:text-[#0a0e0a] transition text-xs font-mono uppercase tracking-widest"
             >
               Let's Talk
@@ -111,12 +114,14 @@ export default function AlexEditorialTemplate({ portfolio }: { portfolio: Portfo
                   >
                     View projects →
                   </a>
-                  <a
-                    href={primaryEmail}
-                    className="px-6 py-3 border border-[#00ff41] text-[#00ff41] font-mono text-xs font-bold uppercase tracking-widest hover:bg-[#00ff41]/10 transition"
-                  >
-                    Download CV
-                  </a>
+                  {primaryEmail && (
+                    <a
+                      href={primaryEmail}
+                      className="px-6 py-3 border border-[#00ff41] text-[#00ff41] font-mono text-xs font-bold uppercase tracking-widest hover:bg-[#00ff41]/10 transition"
+                    >
+                      Contact Me
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -345,15 +350,17 @@ export default function AlexEditorialTemplate({ portfolio }: { portfolio: Portfo
                 </p>
 
                 <div className="flex flex-wrap gap-4">
-                  <a
-                    href={primaryEmail}
-                    className="px-6 py-3 bg-[#00ff41] text-[#0a0e0a] font-mono text-xs font-bold uppercase tracking-widest hover:bg-[#00cc33] transition"
-                  >
-                    Send Email
-                  </a>
+                  {primaryEmail && (
+                    <a
+                      href={primaryEmail}
+                      className="px-6 py-3 bg-[#00ff41] text-[#0a0e0a] font-mono text-xs font-bold uppercase tracking-widest hover:bg-[#00cc33] transition"
+                    >
+                      Send Email
+                    </a>
+                  )}
                   {socialLinks.length > 0 && (
-                    <div className="flex gap-4">
-                      {socialLinks.slice(0, 3).map((link) => (
+                    <div className="flex flex-wrap gap-4">
+                      {socialLinks.map((link) => (
                         <a
                           key={link.id}
                           href={link.url}
@@ -374,9 +381,11 @@ export default function AlexEditorialTemplate({ portfolio }: { portfolio: Portfo
                 <div className="rounded border border-[#00ff41]/40 bg-[#051a05]/60 backdrop-blur p-8 font-mono text-sm">
                   <div className="text-[#00ff41] space-y-2">
                     <div>const contact = {'{'}</div>
-                    <div className="pl-4">
-                      <span className="text-gray-500">email:</span> <span className="text-[#00ff41]/70">{primaryEmail.replace('mailto:', '')}</span>
-                    </div>
+                    {primaryEmail && (
+                      <div className="pl-4">
+                        <span className="text-gray-500">email:</span> <span className="text-[#00ff41]/70">{primaryEmail.replace('mailto:', '')}</span>
+                      </div>
+                    )}
                     <div className="pl-4">
                       <span className="text-gray-500">availability:</span> <span className="text-[#00ff41]/70">'Open'</span>
                     </div>

@@ -4,6 +4,11 @@ import { ExternalLink } from 'lucide-react'
 import { SocialIcon } from '../common/SocialIcon'
 
 export default function FreshMinimalTemplate({ portfolio }: { portfolio: Portfolio }) {
+  const validLinks = (portfolio.links || []).filter((l) => {
+    const u = (l.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
+
   return (
     <div className="min-h-screen w-full bg-white text-slate-900 font-sans selection:bg-slate-200">
       <div className="max-w-3xl mx-auto px-6 py-20">
@@ -23,9 +28,9 @@ export default function FreshMinimalTemplate({ portfolio }: { portfolio: Portfol
             </p>
           )}
 
-          {portfolio.links?.length > 0 && (
+          {validLinks.length > 0 && (
             <div className="flex flex-wrap gap-2.5 mt-6">
-              {portfolio.links.map((link) => (
+              {validLinks.map((link) => (
                 <a
                   key={link.id}
                   href={link.url}

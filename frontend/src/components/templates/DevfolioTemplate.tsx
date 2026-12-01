@@ -1,5 +1,5 @@
 import ProfileAvatar from '../common/ProfileAvatar'
-import { ArrowRight, Mail, Sparkles, Star } from 'lucide-react'
+import { ArrowRight, Sparkles, Star } from 'lucide-react'
 import type { Portfolio } from '../../types/portfolio'
 import { SocialIcon } from '../common/SocialIcon'
 
@@ -27,7 +27,10 @@ export default function DevfolioTemplate({ portfolio }: { portfolio: Portfolio }
     { label: 'Contact', href: '#contact' },
   ]
 
-  const socialLinks = (portfolio.links ?? []).filter(link => link.url)
+  const socialLinks = (portfolio.links ?? []).filter((link) => {
+    const u = (link.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
   const emailLink = socialLinks.find(link => {
     const label = link.label.toLowerCase()
     return label.includes('email') || link.url.toLowerCase().startsWith('mailto:')
@@ -257,9 +260,9 @@ export default function DevfolioTemplate({ portfolio }: { portfolio: Portfolio }
                 <h3 className="text-3xl font-bold tracking-tight">Let\'s build something meaningful.</h3>
               </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row">
-                {socialLinks.length ? (
-                  socialLinks.slice(0, 2).map(link => (
+              {socialLinks.length > 0 && (
+                <div className="flex flex-wrap gap-3">
+                  {socialLinks.map(link => (
                     <a
                       key={link.id}
                       href={link.url}
@@ -270,14 +273,9 @@ export default function DevfolioTemplate({ portfolio }: { portfolio: Portfolio }
                       <SocialIcon url={link.url} label={link.label} className="h-4 w-4" />
                       {link.label}
                     </a>
-                  ))
-                ) : (
-                  <a href="mailto:hello@example.com" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20">
-                    <Mail className="h-4 w-4" />
-                    hello@example.com
-                  </a>
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         </main>

@@ -1,28 +1,54 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
-  ArrowLeft, Send, Eye, Edit3, ArrowUp, ArrowDown, Plus, Trash2,
-  Bot, Sparkles, Check, ExternalLink,
-  Monitor, Smartphone, ChevronDown, ChevronUp, Wand2,
-  AlertTriangle, CheckCircle2, Loader2, Upload
+  ArrowLeft,
+  Send,
+  Eye,
+  Edit3,
+  ArrowUp,
+  ArrowDown,
+  Plus,
+  Trash2,
+  Bot,
+  Sparkles,
+  Check,
+  ExternalLink,
+  Monitor,
+  Smartphone,
+  ChevronDown,
+  ChevronUp,
+  Wand2,
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  Upload,
+  User,
+  Palette,
+  Briefcase,
+  Camera,
 } from 'lucide-react'
 import type { Portfolio } from '../types/portfolio'
 import { apiClient } from '../lib/apiClient'
 import { getPortfolioPublicUrl, getProfilePicUrl } from '../lib/portfolioUrl'
 import { templates } from '../components/templates'
 import { notifyAvatarUpdated } from '../components/common/ProfileAvatar'
+import { getTemplatePalette } from '../lib/templateMeta'
 
 export default function Editor() {
   const { portfolioId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
+  const initialStatePortfolio = (location.state as { portfolio?: Portfolio } | null)?.portfolio
+  const [portfolio, setPortfolio] = useState<Portfolio | null>(() => initialStatePortfolio || null)
+  const hasInitialPortfolioRef = useRef(Boolean(initialStatePortfolio))
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit')
 
   // Chat & Editor State
   const [editorMode, setEditorMode] = useState<'chat' | 'manual'>('chat')
   const [chatInput, setChatInput] = useState('')
   const [profilePicKey, setProfilePicKey] = useState(Date.now())
+  const [profilePicFailed, setProfilePicFailed] = useState(false)
+  const [uploadStatusMsg, setUploadStatusMsg] = useState<string | null>(null)
   const [chatHistory, setChatHistory] = useState<{ role: 'user' | 'ai'; content: string }[]>([])
   const [remainingRequests, setRemainingRequests] = useState(1000)
   const [isChatLoading, setIsChatLoading] = useState(false)
@@ -33,12 +59,11 @@ export default function Editor() {
   // Slug availability checking
   const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle')
 
-  // Stable slug suggestion (only recomputes when slug changes, not every render)
   const slugSuggestion = useMemo(() => {
     if (!portfolio?.slug) return ''
     const suffix = Math.floor(Math.random() * 900) + 100
     return `${portfolio.slug}-${suffix}`
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [portfolio?.slug])
 
   // Desktop Preview Scaling
@@ -47,8 +72,8 @@ export default function Editor() {
 
   useEffect(() => {
     if (viewport !== 'desktop' || !desktopContainerRef.current) return
-    const obs = new ResizeObserver(entries => {
-      for (let entry of entries) {
+    const obs = new ResizeObserver((entries) => {
+      for (const entry of entries) {
         const width = entry.contentRect.width
         if (width < 1080) {
           setDesktopScale(width / 1080)
@@ -78,6 +103,7 @@ export default function Editor() {
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
   }, [portfolio])
+
   const [newSkillInput, setNewSkillInput] = useState('')
 
   // Accordion open states
@@ -88,31 +114,25 @@ export default function Editor() {
     projects: true,
     education: true,
     skills: true,
-    links: true
+    links: true,
   })
 
   const toggleSection = (section: keyof typeof openSections) => {
-    setOpenSections(prev => ({ ...prev, [section]: !prev[section] }))
+    setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }))
   }
 
   useEffect(() => {
-    // Use location.state for instant initial render if available
-    if (location.state?.portfolio) {
-      setPortfolio(location.state.portfolio)
-    }
-
-    // Always fetch latest from backend to prevent stale data on F5 refresh
     if (portfolioId) {
-      apiClient.request<Portfolio>(`/portfolios/${portfolioId}`)
-        .then(data => {
+      apiClient
+        .request<Portfolio>(`/portfolios/${portfolioId}`)
+        .then((data) => {
           setPortfolio(data)
-          // Optionally clear the state so it doesn't stay in history forever
           window.history.replaceState({}, document.title)
         })
-        .catch(err => {
-          console.error("Failed to load portfolio:", err)
-          if (!location.state?.portfolio) {
-            alert("Failed to load portfolio. It may have been deleted or does not exist.")
+        .catch((err) => {
+          console.error('Failed to load portfolio:', err)
+          if (!hasInitialPortfolioRef.current) {
+            alert('Failed to load portfolio. It may have been deleted or does not exist.')
             navigate('/dashboard')
           }
         })
@@ -123,29 +143,25 @@ export default function Editor() {
   useEffect(() => {
     if (!portfolio || !portfolioId) return
     const timer = setTimeout(() => {
-      apiClient.request(`/portfolios/${portfolioId}/sync`, {
-        method: 'PUT',
-        body: JSON.stringify(portfolio)
-      }).catch(err => console.error("Auto-save failed", err))
+      apiClient
+        .request(`/portfolios/${portfolioId}/sync`, {
+          method: 'PUT',
+          body: JSON.stringify(portfolio),
+        })
+        .catch((err) => console.error('Auto-save failed', err))
     }, 1500)
     return () => clearTimeout(timer)
   }, [portfolio, portfolioId])
 
   // Debounced slug availability check (500ms debounce)
   useEffect(() => {
-    if (!portfolio?.slug || !portfolioId) {
-      setSlugStatus('idle')
+    if (!portfolio?.slug || !portfolioId || portfolio.slug.length < 2) {
       return
     }
-    // Don't check very short slugs
-    if (portfolio.slug.length < 2) {
-      setSlugStatus('idle')
-      return
-    }
-    setSlugStatus('checking')
 
     const controller = new AbortController()
     const timer = setTimeout(async () => {
+      setSlugStatus('checking')
       try {
         const res = await apiClient.request<{ available: boolean }>(
           `/portfolios/check-slug?slug=${encodeURIComponent(portfolio.slug)}&exclude_portfolio_id=${portfolioId}`,
@@ -153,12 +169,9 @@ export default function Editor() {
         )
         setSlugStatus(res.available ? 'available' : 'taken')
       } catch (err: any) {
-        // Ignore aborted requests
         if (err?.name !== 'AbortError') {
           setSlugStatus('idle')
         }
-      } finally {
-        // cleanup if needed
       }
     }, 500)
 
@@ -170,9 +183,9 @@ export default function Editor() {
 
   if (!portfolio) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#edf4f9] text-slate-600 font-medium">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-slate-900 animate-spin" />
+      <div className="min-h-[calc(100vh-64px)] flex items-center justify-center bg-background text-foreground font-medium">
+        <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-surface border border-border shadow-xs text-sm">
+          <Loader2 className="w-4 h-4 animate-spin" />
           <span>Loading Studio Editor...</span>
         </div>
       </div>
@@ -180,10 +193,18 @@ export default function Editor() {
   }
 
   const handleUpdate = (updates: Partial<Portfolio>) => {
-    setPortfolio(prev => (prev ? { ...prev, ...updates } : prev))
+    if ('slug' in updates) {
+      const nextSlug = updates.slug || ''
+      if (nextSlug.length < 2) setSlugStatus('idle')
+    }
+    setPortfolio((prev) => (prev ? { ...prev, ...updates } : prev))
   }
 
-  const moveItem = (arrayName: 'experience' | 'projects' | 'education', index: number, direction: 'up' | 'down') => {
+  const moveItem = (
+    arrayName: 'experience' | 'projects' | 'education',
+    index: number,
+    direction: 'up' | 'down'
+  ) => {
     const newArray = [...portfolio[arrayName]]
     if (direction === 'up' && index > 0) {
       ;[newArray[index - 1], newArray[index]] = [newArray[index], newArray[index - 1]]
@@ -193,7 +214,10 @@ export default function Editor() {
     handleUpdate({ [arrayName]: newArray })
   }
 
-  const deleteItem = (arrayName: 'experience' | 'projects' | 'education' | 'links', index: number) => {
+  const deleteItem = (
+    arrayName: 'experience' | 'projects' | 'education' | 'links',
+    index: number
+  ) => {
     const newArray = portfolio[arrayName].filter((_, i) => i !== index)
     handleUpdate({ [arrayName]: newArray })
   }
@@ -202,7 +226,7 @@ export default function Editor() {
     const newLink = {
       id: 'link-' + Date.now(),
       label,
-      url
+      url,
     }
     handleUpdate({ links: [...(portfolio.links || []), newLink] })
   }
@@ -215,7 +239,7 @@ export default function Editor() {
       startDate: '2023',
       endDate: 'Present',
       description: 'Describe your key contributions, achievements, and technical impact.',
-      order: portfolio.experience.length
+      order: portfolio.experience.length,
     }
     handleUpdate({ experience: [...portfolio.experience, newExp] })
   }
@@ -227,7 +251,7 @@ export default function Editor() {
       description: 'Brief overview of the project and key challenges solved.',
       techStack: ['React', 'TypeScript'],
       link: 'https://github.com',
-      order: portfolio.projects.length
+      order: portfolio.projects.length,
     }
     handleUpdate({ projects: [...portfolio.projects, newProj] })
   }
@@ -236,7 +260,7 @@ export default function Editor() {
     const file = e.target.files?.[0]
     if (!file) return
     if (file.size > 2 * 1024 * 1024) {
-      alert("Image size must be less than 2MB")
+      alert('Image size must be less than 2MB')
       return
     }
 
@@ -244,7 +268,9 @@ export default function Editor() {
     const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
 
     if (!cloudName || !uploadPreset) {
-      alert("Cloudinary configuration missing. Please add VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET to your .env file.")
+      alert(
+        'Cloudinary configuration missing. Please add VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET to your .env file.'
+      )
       return
     }
 
@@ -253,38 +279,34 @@ export default function Editor() {
       formData.append('file', file)
       formData.append('upload_preset', uploadPreset)
 
-      // Alerting user about upload start for UX
-      const uploadingToast = document.createElement('div')
-      uploadingToast.innerText = "Uploading image..."
-      uploadingToast.className = "fixed bottom-4 right-4 bg-slate-900 text-white px-4 py-2 rounded-lg shadow-lg z-50 text-sm font-bold animate-pulse"
-      document.body.appendChild(uploadingToast)
+      setUploadStatusMsg('Uploading project thumbnail...')
 
       const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
         method: 'POST',
         body: formData,
       })
 
-      document.body.removeChild(uploadingToast)
+      setUploadStatusMsg(null)
 
-      if (!res.ok) throw new Error("Upload failed")
+      if (!res.ok) throw new Error('Upload failed')
 
       const data = await res.json()
       const newProj = [...portfolio.projects]
       newProj[idx] = { ...newProj[idx], imageUrl: data.secure_url }
       handleUpdate({ projects: newProj })
-      
-      // Force immediate save to prevent data loss if user refreshes quickly
+
       try {
         await apiClient.request(`/portfolios/${portfolioId}/sync`, {
           method: 'PUT',
-          body: JSON.stringify({ ...portfolio, projects: newProj })
+          body: JSON.stringify({ ...portfolio, projects: newProj }),
         })
       } catch (err) {
-        console.error("Immediate save failed after image upload", err)
+        console.error('Immediate save failed after image upload', err)
       }
     } catch (error) {
+      setUploadStatusMsg(null)
       console.error(error)
-      alert("Failed to upload image. Check your Cloudinary configuration.")
+      alert('Failed to upload image. Check your Cloudinary configuration.')
     }
   }
 
@@ -292,7 +314,7 @@ export default function Editor() {
     const file = e.target.files?.[0]
     if (!file) return
     if (file.size > 5 * 1024 * 1024) {
-      alert("Profile picture must be less than 5MB")
+      alert('Profile picture must be less than 5MB')
       return
     }
 
@@ -300,24 +322,21 @@ export default function Editor() {
       const formData = new FormData()
       formData.append('file', file)
 
-      const uploadingToast = document.createElement('div')
-      uploadingToast.innerText = "Compressing & uploading..."
-      uploadingToast.className = "fixed bottom-4 right-4 bg-slate-950 text-white px-4 py-2 rounded-lg shadow-lg z-50 text-sm font-bold animate-pulse"
-      document.body.appendChild(uploadingToast)
+      setUploadStatusMsg('Compressing & uploading profile photo...')
 
       await apiClient.request(`/portfolios/${portfolioId}/profile-picture`, {
         method: 'POST',
         body: formData,
       })
 
-      document.body.removeChild(uploadingToast)
-      
-      // Force reload of the image by updating the key
+      setUploadStatusMsg(null)
+      setProfilePicFailed(false)
       setProfilePicKey(Date.now())
       if (portfolioId) notifyAvatarUpdated(portfolioId)
     } catch (error: any) {
+      setUploadStatusMsg(null)
       console.error(error)
-      alert(error.message || "Failed to upload profile picture.")
+      alert(error.message || 'Failed to upload profile picture.')
     }
   }
 
@@ -328,7 +347,7 @@ export default function Editor() {
       degree: 'B.S. in Computer Science',
       startDate: '2019',
       endDate: '2023',
-      order: portfolio.education.length
+      order: portfolio.education.length,
     }
     handleUpdate({ education: [...portfolio.education, newEdu] })
   }
@@ -338,14 +357,14 @@ export default function Editor() {
     if (!newSkillInput.trim()) return
     const newSkill = {
       id: 'skill-' + Date.now(),
-      name: newSkillInput.trim()
+      name: newSkillInput.trim(),
     }
     handleUpdate({ skills: [...portfolio.skills, newSkill] })
     setNewSkillInput('')
   }
 
   const removeSkill = (skillId: string) => {
-    handleUpdate({ skills: portfolio.skills.filter(s => s.id !== skillId) })
+    handleUpdate({ skills: portfolio.skills.filter((s) => s.id !== skillId) })
   }
 
   const handlePublish = async (e?: React.MouseEvent) => {
@@ -354,42 +373,38 @@ export default function Editor() {
       e.stopPropagation()
     }
     if (!portfolio?.slug) {
-      alert("Please enter a custom URL slug before publishing.")
+      alert('Please enter a custom URL slug before publishing.')
       return
     }
     if (slugStatus === 'taken') {
-      alert("This domain slug is already taken. Please choose a different one.")
+      alert('This domain slug is already taken. Please choose a different one.')
       return
     }
     try {
-      // 1. Immediately persist current changes to backend
       await apiClient.request(`/portfolios/${portfolioId}/sync`, {
         method: 'PUT',
-        body: JSON.stringify(portfolio)
+        body: JSON.stringify(portfolio),
       })
 
-      // 2. Mark published
       await apiClient.request(`/portfolios/${portfolioId}/publish`, { method: 'POST' })
       handleUpdate({ isPublished: true })
 
-      // 3. Copy subdomain link
       const publicUrl = getPortfolioPublicUrl(portfolio.slug)
       try {
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(publicUrl)
         } else {
-          // Fallback for non-secure contexts (e.g. testing on local network)
-          const textArea = document.createElement("textarea")
+          const textArea = document.createElement('textarea')
           textArea.value = publicUrl
           document.body.appendChild(textArea)
           textArea.select()
-          document.execCommand("copy")
+          document.execCommand('copy')
           document.body.removeChild(textArea)
         }
       } catch (err) {
-        console.error("Clipboard write failed", err)
+        console.error('Clipboard write failed', err)
       }
-      
+
       setCopied(true)
       setTimeout(() => setCopied(false), 3000)
     } catch (err: any) {
@@ -402,23 +417,28 @@ export default function Editor() {
     if (!msg.trim() || remainingRequests <= 0 || isChatLoading) return
 
     setChatInput('')
-    setChatHistory(prev => [...prev, { role: 'user', content: msg }])
+    setChatHistory((prev) => [...prev, { role: 'user', content: msg }])
     setIsChatLoading(true)
 
     try {
-      const res = await apiClient.request<{ reply: string; updatedPortfolio: Portfolio; remainingRequests: number; provider: string }>(
-        `/portfolios/${portfolioId}/chat`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ message: msg, currentPortfolio: portfolio })
-        }
-      )
+      const res = await apiClient.request<{
+        reply: string
+        updatedPortfolio: Portfolio
+        remainingRequests: number
+        provider: string
+      }>(`/portfolios/${portfolioId}/chat`, {
+        method: 'POST',
+        body: JSON.stringify({ message: msg, currentPortfolio: portfolio }),
+      })
 
-      setChatHistory(prev => [...prev, { role: 'ai', content: res.reply }])
+      setChatHistory((prev) => [...prev, { role: 'ai', content: res.reply }])
       setPortfolio(res.updatedPortfolio as Portfolio)
       setRemainingRequests(res.remainingRequests)
     } catch {
-      setChatHistory(prev => [...prev, { role: 'ai', content: 'Sorry, I encountered an issue updating your portfolio. Please try again.' }])
+      setChatHistory((prev) => [
+        ...prev,
+        { role: 'ai', content: 'Sorry, I encountered an issue updating your portfolio. Please try again.' },
+      ])
     } finally {
       setIsChatLoading(false)
     }
@@ -430,120 +450,156 @@ export default function Editor() {
   }
 
   const promptSuggestions = [
-    "🪄 Rewrite summary to sound more impactful",
-    "🎨 Switch to Dark Grid theme",
-    "🎨 Switch to Fresh Minimal theme",
-    "💼 Polish experience bullet points with metrics"
+    { icon: Wand2, text: 'Rewrite summary to sound more impactful' },
+    { icon: Palette, text: 'Switch to Dark Grid theme' },
+    { icon: Palette, text: 'Switch to Fresh Minimal theme' },
+    { icon: Briefcase, text: 'Polish experience bullet points with metrics' },
   ]
 
   return (
-    <div className="h-[calc(100vh-65px)] flex flex-col md:flex-row bg-[#edf4f9]">
+    <div className="h-[calc(100vh-64px)] flex flex-col md:flex-row bg-background relative overflow-hidden">
+      {/* Upload Toast */}
+      {uploadStatusMsg && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 bg-foreground text-primary-foreground px-4 py-2.5 rounded-full shadow-lg text-xs font-semibold flex items-center gap-2"
+        >
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          <span>{uploadStatusMsg}</span>
+        </div>
+      )}
+
       {/* Mobile Tab Switcher */}
-      <div className="md:hidden flex border-b border-slate-200 bg-white shrink-0">
+      <div className="md:hidden flex border-b border-border bg-surface shrink-0">
         <button
-          className={`flex-1 py-3 text-sm font-semibold flex items-center justify-center gap-2 ${activeTab === 'edit' ? 'border-b-2 border-slate-950 text-slate-950 bg-slate-50' : 'text-slate-500'
-            }`}
+          type="button"
+          className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
+            activeTab === 'edit'
+              ? 'border-b-2 border-foreground text-foreground bg-surface-subtle/60'
+              : 'text-muted-foreground'
+          }`}
           onClick={() => setActiveTab('edit')}
         >
           <Edit3 className="w-4 h-4" /> Edit & AI Chat
         </button>
         <button
-          className={`flex-1 py-3 text-sm font-semibold flex items-center justify-center gap-2 ${activeTab === 'preview' ? 'border-b-2 border-slate-950 text-slate-950 bg-slate-50' : 'text-slate-500'
-            }`}
+          type="button"
+          className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
+            activeTab === 'preview'
+              ? 'border-b-2 border-foreground text-foreground bg-surface-subtle/60'
+              : 'text-muted-foreground'
+          }`}
           onClick={() => setActiveTab('preview')}
         >
           <Eye className="w-4 h-4" /> Live Preview
         </button>
       </div>
 
-      {/* Editor / Chat Sidebar Pane */}
+      {/* Left Sidebar: Editor / AI Copilot */}
       <div
-        className={`flex-1 flex flex-col bg-white border-r border-slate-200/80 overflow-hidden ${activeTab === 'preview' ? 'hidden md:flex' : 'flex'
-          }`}
+        className={`flex-1 flex flex-col bg-surface border-r border-border overflow-hidden ${
+          activeTab === 'preview' ? 'hidden md:flex' : 'flex'
+        }`}
       >
         {/* Editor Top Navigation */}
-        <div className="p-3 sm:p-4 border-b border-slate-200/70 flex justify-between items-center bg-slate-50/70 shrink-0">
+        <div className="px-2.5 sm:px-3.5 h-13 border-b border-border flex justify-between items-center bg-surface shrink-0 gap-1.5 sm:gap-2">
           <button
+            type="button"
             onClick={() => navigate('/dashboard')}
-            className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-950 transition-colors p-1.5 rounded-lg hover:bg-slate-200/50"
+            title="Back to Dashboard"
+            aria-label="Back to Dashboard"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors px-2 py-1.5 rounded-lg hover:bg-surface-subtle shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Dashboard</span>
+            <span className="hidden xl:inline">Dashboard</span>
           </button>
 
           {/* Mode Switcher */}
-          <div className="flex bg-slate-200/70 p-1 rounded-full border border-slate-200">
+          <div className="flex bg-surface-subtle p-1 rounded-full border border-border shrink-0">
             <button
+              type="button"
               onClick={() => setEditorMode('chat')}
-              className={`px-3.5 py-1.5 text-xs font-bold rounded-full transition-all flex items-center gap-1.5 ${editorMode === 'chat'
-                  ? 'bg-slate-950 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-950'
-                }`}
+              className={`px-2.5 lg:px-3.5 py-1 text-xs font-semibold rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                editorMode === 'chat'
+                  ? 'bg-foreground text-primary-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
-              <Bot className="w-3.5 h-3.5" />
-              AI Copilot
+              <Bot className="w-3.5 h-3.5 shrink-0" />
+              <span>AI Copilot</span>
             </button>
             <button
+              type="button"
               onClick={() => setEditorMode('manual')}
-              className={`px-3.5 py-1.5 text-xs font-bold rounded-full transition-all ${editorMode === 'manual'
-                  ? 'bg-slate-950 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-950'
-                }`}
+              className={`px-2.5 lg:px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                editorMode === 'manual'
+                  ? 'bg-foreground text-primary-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
               Manual Form
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full border border-emerald-200/60">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span className="hidden sm:inline">Auto-saved</span>
+          <div
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-1 rounded-full border border-emerald-200 shrink-0 whitespace-nowrap"
+            title="Changes are auto-saved"
+            aria-label="Changes are auto-saved"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" aria-hidden="true" />
+            <span className="hidden xl:inline">Auto-saved</span>
+            <span className="hidden lg:inline xl:hidden">Saved</span>
           </div>
         </div>
 
         {/* AI Chat Mode */}
         {editorMode === 'chat' ? (
-          <div className="flex-1 flex flex-col bg-slate-50/40 overflow-hidden">
+          <div className="flex-1 flex flex-col bg-background/50 overflow-hidden">
             {/* AI Assistant Banner */}
-            <div className="p-3 border-b border-slate-200/60 bg-white flex justify-between items-center shrink-0 gap-2">
-              <span className="text-xs font-semibold text-slate-600 flex items-center gap-1.5 shrink-0">
+            <div className="px-4 py-2.5 border-b border-border bg-surface flex justify-between items-center shrink-0 gap-2">
+              <span className="text-xs font-semibold text-foreground inline-flex items-center gap-1.5 shrink-0">
                 <Sparkles className="w-3.5 h-3.5 text-blue-600" /> AI Editor
               </span>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full font-semibold border border-slate-200 shrink-0">
-                  {remainingRequests} left
-                </span>
-              </div>
+              <span className="font-mono text-[11px] px-2.5 py-0.5 bg-surface-subtle text-muted-foreground rounded-full font-semibold border border-border shrink-0">
+                {remainingRequests} left
+              </span>
             </div>
 
             {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               {chatHistory.length === 0 && (
-                <div className="flex flex-col items-center justify-center h-full text-center p-6 space-y-4">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-950 text-white flex items-center justify-center shadow-md">
-                    <Wand2 className="w-6 h-6" />
+                <div className="flex flex-col items-center justify-center min-h-full text-center p-4 sm:p-6 space-y-4">
+                  <div className="w-12 h-12 shrink-0 rounded-2xl bg-foreground text-primary-foreground flex items-center justify-center shadow-sm">
+                    <Wand2 className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-900 text-base">PortfoliAI Copilot</h4>
-                    <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">
-                      I can rewrite your summary, change templates, format work experience, or add skills in real time.
+                    <h2 className="font-display font-bold text-foreground text-base">
+                      PortfoliAI Copilot
+                    </h2>
+                    <p className="text-xs text-muted-foreground max-w-xs mt-1 leading-relaxed">
+                      Rewrite your summary, switch themes, format work experience, or add skills in real time.
                     </p>
                   </div>
 
                   {/* Suggestion Chips */}
-                  <div className="w-full max-w-sm pt-2 space-y-2 text-left">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                      Quick Suggestions:
+                  <div className="w-full max-w-sm space-y-2 text-left">
+                    <span className="font-mono text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
+                      Quick Suggestions
                     </span>
-                    {promptSuggestions.map((prompt, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => sendChatMessage(prompt)}
-                        className="w-full text-left p-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-medium text-slate-700 transition-all hover:scale-[1.01] active:scale-[0.99] shadow-2xs"
-                      >
-                        {prompt}
-                      </button>
-                    ))}
+                    {promptSuggestions.map((item, i) => {
+                      const Icon = item.icon
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => sendChatMessage(item.text)}
+                          className="w-full text-left p-2.5 rounded-xl bg-surface hover:bg-surface-subtle border border-border hover:border-border-strong text-xs font-medium text-foreground transition-colors flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                        >
+                          <Icon className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          <span>{item.text}</span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               )}
@@ -551,10 +607,11 @@ export default function Editor() {
               {chatHistory.map((msg, i) => (
                 <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div
-                    className={`max-w-[85%] p-3.5 rounded-2xl text-xs sm:text-sm leading-relaxed ${msg.role === 'user'
-                        ? 'bg-slate-950 text-white rounded-tr-sm shadow-xs'
-                        : 'bg-white shadow-xs border border-slate-200/80 rounded-tl-sm text-slate-800'
-                      }`}
+                    className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed ${
+                      msg.role === 'user'
+                        ? 'bg-foreground text-primary-foreground rounded-tr-sm'
+                        : 'bg-surface border border-border rounded-tl-sm text-foreground shadow-2xs'
+                    }`}
                   >
                     {msg.content}
                   </div>
@@ -563,31 +620,33 @@ export default function Editor() {
 
               {isChatLoading && (
                 <div className="flex justify-start">
-                  <div className="max-w-[85%] p-3.5 rounded-2xl text-xs bg-white shadow-xs border border-slate-200/80 rounded-tl-sm flex items-center gap-2 text-slate-500 font-medium">
-                    <span className="w-2 h-2 bg-slate-900 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
-                    <span className="w-2 h-2 bg-slate-900 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
-                    <span className="w-2 h-2 bg-slate-900 rounded-full animate-bounce"></span>
-                    <span className="ml-1">Updating portfolio...</span>
+                  <div className="max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs bg-surface border border-border rounded-tl-sm flex items-center gap-2 text-muted-foreground font-medium">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-foreground" />
+                    <span>Updating portfolio...</span>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Chat Input & Suggestions Bar */}
-            <div className="p-3 sm:p-4 bg-white border-t border-slate-200/70 shrink-0">
+            {/* Chat Input Bar */}
+            <div className="p-3 sm:p-4 bg-surface border-t border-border shrink-0">
               <form onSubmit={handleChatSubmit} className="flex gap-2">
                 <input
                   type="text"
-                  placeholder={remainingRequests > 0 ? "E.g. Make headline punchier or switch theme..." : "Limit reached"}
-                  className="flex-1 px-4 py-2.5 border border-slate-200 rounded-xl text-xs sm:text-sm bg-slate-50 focus:bg-white transition-all outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900"
+                  aria-label="Ask AI Copilot to edit your portfolio"
+                  placeholder={
+                    remainingRequests > 0 ? 'E.g. Make headline punchier or switch theme...' : 'Limit reached'
+                  }
+                  className="studio-input flex-1 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm"
                   value={chatInput}
-                  onChange={e => setChatInput(e.target.value)}
+                  onChange={(e) => setChatInput(e.target.value)}
                   disabled={remainingRequests <= 0 || isChatLoading}
                 />
                 <button
                   type="submit"
+                  aria-label="Send message"
                   disabled={!chatInput.trim() || remainingRequests <= 0 || isChatLoading}
-                  className="bg-slate-950 hover:bg-slate-800 text-white p-2.5 sm:px-4 rounded-xl disabled:opacity-40 transition-all hover:scale-105 active:scale-95 shadow-xs"
+                  className="bg-foreground hover:bg-neutral-800 text-primary-foreground p-2.5 sm:px-4 rounded-xl disabled:opacity-40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -596,129 +655,187 @@ export default function Editor() {
           </div>
         ) : (
           /* Manual Edit Mode */
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-background/40">
             {/* Theme Selector Section */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4">
-              <div
+            <section className="bg-surface border border-border rounded-2xl p-4">
+              <button
+                type="button"
+                aria-expanded={openSections.theme}
                 onClick={() => toggleSection('theme')}
-                className="flex justify-between items-center cursor-pointer select-none"
+                className="w-full flex justify-between items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
               >
-                <h3 className="font-bold text-sm text-slate-900">Portfolio Theme</h3>
-                {openSections.theme ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-              </div>
+                <h2 className="font-display font-bold text-sm text-foreground">Portfolio Theme</h2>
+                {openSections.theme ? (
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                )}
+              </button>
               {openSections.theme && (
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  {templates.map(t => (
-                    <button
-                      key={t.id}
-                      onClick={() => handleUpdate({ templateId: t.id as any })}
-                      className={`p-2.5 rounded-xl border text-left text-xs font-bold transition-all ${portfolio.templateId === t.id
-                          ? 'border-slate-950 bg-white shadow-xs text-slate-950 ring-1 ring-slate-950'
-                          : 'border-slate-200 bg-white/60 text-slate-600 hover:border-slate-300'
+                  {templates.map((t) => {
+                    const palette = getTemplatePalette(t.id)
+                    const active = portfolio.templateId === t.id
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handleUpdate({ templateId: t.id as any })}
+                        className={`p-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                          active
+                            ? 'border-foreground bg-surface-subtle text-foreground ring-1 ring-foreground'
+                            : 'border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground'
                         }`}
-                    >
-                      {t.name}
-                    </button>
-                  ))}
+                      >
+                        <span className="text-xs font-semibold truncate">{t.name}</span>
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                          style={{ backgroundColor: palette.accent }}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )
+                  })}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Profile Info Section */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4">
-              <div
+            <section className="bg-surface border border-border rounded-2xl p-4">
+              <button
+                type="button"
+                aria-expanded={openSections.header}
                 onClick={() => toggleSection('header')}
-                className="flex justify-between items-center cursor-pointer select-none"
+                className="w-full flex justify-between items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
               >
-                <h3 className="font-bold text-sm text-slate-900">Profile & Summary</h3>
-                {openSections.header ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-              </div>
+                <h2 className="font-display font-bold text-sm text-foreground">Profile & Summary</h2>
+                {openSections.header ? (
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                )}
+              </button>
               {openSections.header && (
                 <div className="mt-4 space-y-4">
                   <div className="flex items-center gap-4">
                     <div className="relative group shrink-0">
-                      <div className="w-16 h-16 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center">
-                        {portfolio?.id && (
-                          <img 
-                            src={`${getProfilePicUrl(portfolio.id)}?t=${profilePicKey}`} 
-                            alt="Profile" 
-                            className="w-full h-full object-cover"
-                            onError={(e) => e.currentTarget.style.display = 'none'}
-                            onLoad={(e) => e.currentTarget.style.display = 'block'}
+                      <div className="w-16 h-16 rounded-full bg-surface-subtle border border-border-strong overflow-hidden flex items-center justify-center relative">
+                        <User className="w-6 h-6 text-muted-foreground" aria-hidden="true" />
+                        {portfolio?.id && !profilePicFailed && (
+                          <img
+                            src={`${getProfilePicUrl(portfolio.id)}?t=${profilePicKey}`}
+                            alt="Profile"
+                            className="w-full h-full object-cover absolute inset-0"
+                            onError={() => setProfilePicFailed(true)}
+                            onLoad={() => setProfilePicFailed(false)}
                           />
                         )}
                       </div>
-                      <label className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity rounded-full flex flex-col items-center justify-center cursor-pointer text-[10px] font-bold cursor-pointer">
-                        <Upload className="w-4 h-4 mb-0.5" />
+                      <label className="absolute inset-0 bg-neutral-950/65 text-white opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity rounded-full flex flex-col items-center justify-center cursor-pointer text-[10px] font-semibold">
+                        <Upload className="w-3.5 h-3.5 mb-0.5" />
                         <span>Upload</span>
-                        <input type="file" accept="image/*" className="hidden" onChange={handleProfilePicUpload} />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={handleProfilePicUpload}
+                        />
                       </label>
+                      <span
+                        className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-surface border border-border-strong flex items-center justify-center text-foreground shadow-2xs pointer-events-none"
+                        aria-hidden="true"
+                      >
+                        <Camera className="w-3 h-3" />
+                      </span>
                     </div>
-                    <div className="flex-1">
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name / Headline</label>
+
+                    <div className="flex-1 min-w-0">
+                      <label htmlFor="editor-headline" className="block text-xs font-semibold text-muted-foreground mb-1">
+                        Full Name / Headline
+                      </label>
                       <input
+                        id="editor-headline"
                         type="text"
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        className="studio-input w-full px-3 py-2 rounded-lg text-xs sm:text-sm"
                         value={portfolio.headline || ''}
-                        onChange={e => handleUpdate({ headline: e.target.value })}
+                        onChange={(e) => handleUpdate({ headline: e.target.value })}
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Professional Summary</label>
+                    <label htmlFor="editor-summary" className="block text-xs font-semibold text-muted-foreground mb-1">
+                      Professional Summary
+                    </label>
                     <textarea
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs sm:text-sm h-24 focus:outline-none focus:ring-1 focus:ring-slate-900 leading-relaxed"
+                      id="editor-summary"
+                      className="studio-input w-full px-3 py-2 rounded-lg text-xs sm:text-sm h-24 leading-relaxed"
                       value={portfolio.summary || ''}
-                      onChange={e => handleUpdate({ summary: e.target.value })}
+                      onChange={(e) => handleUpdate({ summary: e.target.value })}
                     />
                   </div>
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Experience Section */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4">
-              <div className="flex justify-between items-center select-none">
-                <div
+            <section className="bg-surface border border-border rounded-2xl p-4">
+              <div className="flex justify-between items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={openSections.experience}
                   onClick={() => toggleSection('experience')}
-                  className="flex items-center gap-2 cursor-pointer flex-1"
+                  className="flex items-center gap-2 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
                 >
-                  <h3 className="font-bold text-sm text-slate-900">Work Experience ({portfolio.experience?.length || 0})</h3>
-                  {openSections.experience ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-                </div>
+                  <h2 className="font-display font-bold text-sm text-foreground">
+                    Work Experience ({portfolio.experience?.length || 0})
+                  </h2>
+                  {openSections.experience ? (
+                    <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={addExperience}
-                  className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs"
+                  className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add
                 </button>
               </div>
 
               {openSections.experience && (
-                <div className="mt-4 space-y-4">
+                <div className="mt-4 space-y-3">
                   {portfolio.experience?.map((exp, idx) => (
-                    <div key={exp.id} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+                    <div key={exp.id} className="bg-surface-subtle/50 border border-border rounded-xl p-3.5 space-y-2.5">
                       <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-slate-500">Position #{idx + 1}</span>
+                        <span className="font-mono text-xs font-semibold text-muted-foreground">
+                          Position #{idx + 1}
+                        </span>
                         <div className="flex items-center gap-1">
                           <button
+                            type="button"
+                            aria-label={`Move position ${idx + 1} up`}
                             onClick={() => moveItem('experience', idx, 'up')}
                             disabled={idx === 0}
-                            className="p-1 hover:bg-slate-100 rounded text-slate-600 disabled:opacity-20"
+                            className="p-1 hover:bg-surface rounded text-muted-foreground hover:text-foreground disabled:opacity-25"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
+                            aria-label={`Move position ${idx + 1} down`}
                             onClick={() => moveItem('experience', idx, 'down')}
                             disabled={idx === portfolio.experience.length - 1}
-                            className="p-1 hover:bg-slate-100 rounded text-slate-600 disabled:opacity-20"
+                            className="p-1 hover:bg-surface rounded text-muted-foreground hover:text-foreground disabled:opacity-25"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
+                            aria-label={`Delete position ${idx + 1}`}
                             onClick={() => deleteItem('experience', idx)}
-                            className="p-1 text-red-500 hover:bg-red-50 rounded ml-1"
+                            className="p-1 text-red-600 hover:bg-red-50 rounded ml-1"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -727,22 +844,22 @@ export default function Editor() {
                       <input
                         type="text"
                         placeholder="Company"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg"
                         value={exp.company}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newExp = [...portfolio.experience]
-                          newExp[idx].company = e.target.value
+                          newExp[idx] = { ...newExp[idx], company: e.target.value }
                           handleUpdate({ experience: newExp })
                         }}
                       />
                       <input
                         type="text"
                         placeholder="Role"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg"
                         value={exp.role}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newExp = [...portfolio.experience]
-                          newExp[idx].role = e.target.value
+                          newExp[idx] = { ...newExp[idx], role: e.target.value }
                           handleUpdate({ experience: newExp })
                         }}
                       />
@@ -750,33 +867,33 @@ export default function Editor() {
                         <input
                           type="text"
                           placeholder="Start Date"
-                          className="w-1/2 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                          className="studio-input w-1/2 px-2.5 py-1.5 text-xs rounded-lg"
                           value={exp.startDate || ''}
-                          onChange={e => {
+                          onChange={(e) => {
                             const newExp = [...portfolio.experience]
-                            newExp[idx].startDate = e.target.value
+                            newExp[idx] = { ...newExp[idx], startDate: e.target.value }
                             handleUpdate({ experience: newExp })
                           }}
                         />
                         <input
                           type="text"
                           placeholder="End Date (or Present)"
-                          className="w-1/2 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                          className="studio-input w-1/2 px-2.5 py-1.5 text-xs rounded-lg"
                           value={exp.endDate || ''}
-                          onChange={e => {
+                          onChange={(e) => {
                             const newExp = [...portfolio.experience]
-                            newExp[idx].endDate = e.target.value
+                            newExp[idx] = { ...newExp[idx], endDate: e.target.value }
                             handleUpdate({ experience: newExp })
                           }}
                         />
                       </div>
                       <textarea
                         placeholder="Description / Key Achievements"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg h-16 leading-relaxed"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg h-16 leading-relaxed"
                         value={exp.description || ''}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newExp = [...portfolio.experience]
-                          newExp[idx].description = e.target.value
+                          newExp[idx] = { ...newExp[idx], description: e.target.value }
                           handleUpdate({ experience: newExp })
                         }}
                       />
@@ -784,86 +901,135 @@ export default function Editor() {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Projects Section */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4">
-              <div className="flex justify-between items-center select-none">
-                <div
+            <section className="bg-surface border border-border rounded-2xl p-4">
+              <div className="flex justify-between items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={openSections.projects}
                   onClick={() => toggleSection('projects')}
-                  className="flex items-center gap-2 cursor-pointer flex-1"
+                  className="flex items-center gap-2 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
                 >
-                  <h3 className="font-bold text-sm text-slate-900">Projects ({portfolio.projects?.length || 0})</h3>
-                  {openSections.projects ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-                </div>
+                  <h2 className="font-display font-bold text-sm text-foreground">
+                    Projects ({portfolio.projects?.length || 0})
+                  </h2>
+                  {openSections.projects ? (
+                    <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={addProject}
-                  className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs"
+                  className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add
                 </button>
               </div>
 
               {openSections.projects && (
-                <div className="mt-4 space-y-4">
+                <div className="mt-4 space-y-3">
                   {portfolio.projects?.map((proj, idx) => (
-                    <div key={proj.id} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+                    <div key={proj.id} className="bg-surface-subtle/50 border border-border rounded-xl p-3.5 space-y-2.5">
                       <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-slate-500">Project #{idx + 1}</span>
-                        <button
-                          onClick={() => deleteItem('projects', idx)}
-                          className="p-1 text-red-500 hover:bg-red-50 rounded"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <span className="font-mono text-xs font-semibold text-muted-foreground">
+                          Project #{idx + 1}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Move project ${idx + 1} up`}
+                            onClick={() => moveItem('projects', idx, 'up')}
+                            disabled={idx === 0}
+                            className="p-1 hover:bg-surface rounded text-muted-foreground hover:text-foreground disabled:opacity-25"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move project ${idx + 1} down`}
+                            onClick={() => moveItem('projects', idx, 'down')}
+                            disabled={idx === portfolio.projects.length - 1}
+                            className="p-1 hover:bg-surface rounded text-muted-foreground hover:text-foreground disabled:opacity-25"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete project ${idx + 1}`}
+                            onClick={() => deleteItem('projects', idx)}
+                            className="p-1 text-red-600 hover:bg-red-50 rounded ml-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <input
                         type="text"
                         placeholder="Project Title"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg font-semibold"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg font-semibold"
                         value={proj.title}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newProj = [...portfolio.projects]
-                          newProj[idx].title = e.target.value
+                          newProj[idx] = { ...newProj[idx], title: e.target.value }
                           handleUpdate({ projects: newProj })
                         }}
                       />
                       <input
                         type="text"
                         placeholder="Project Link (e.g. https://github.com/your/repo)"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg"
                         value={proj.link || ''}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newProj = [...portfolio.projects]
-                          newProj[idx].link = e.target.value
+                          newProj[idx] = { ...newProj[idx], link: e.target.value }
+                          handleUpdate({ projects: newProj })
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Tech stack (comma-separated, e.g. React, TypeScript)"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg"
+                        value={(proj.techStack || []).join(', ')}
+                        onChange={(e) => {
+                          const newProj = [...portfolio.projects]
+                          newProj[idx] = {
+                            ...newProj[idx],
+                            techStack: e.target.value
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          }
                           handleUpdate({ projects: newProj })
                         }}
                       />
                       <div className="flex items-center gap-2">
-                        <label className="flex-1 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer text-slate-600 font-medium flex justify-center items-center gap-2">
+                        <label className="flex-1 px-2.5 py-1.5 text-xs border border-border-strong rounded-lg bg-surface hover:bg-surface-subtle cursor-pointer text-foreground font-medium flex justify-center items-center gap-2 transition-colors">
                           <Plus className="w-3.5 h-3.5" />
-                          {proj.imageUrl ? 'Change Thumbnail' : 'Upload Thumbnail (Max 2MB)'}
+                          <span>{proj.imageUrl ? 'Change Thumbnail' : 'Upload Thumbnail (Max 2MB)'}</span>
                           <input
                             type="file"
                             accept="image/*"
                             className="hidden"
-                            onChange={e => handleImageUpload(e, idx)}
+                            onChange={(e) => handleImageUpload(e, idx)}
                           />
                         </label>
                         {proj.imageUrl && (
-                          <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-200 flex-shrink-0">
+                          <div className="w-8 h-8 rounded-lg overflow-hidden border border-border shrink-0">
                             <img src={proj.imageUrl} alt="Thumbnail" className="w-full h-full object-cover" />
                           </div>
                         )}
                       </div>
                       <textarea
                         placeholder="Project Description"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg h-16 leading-relaxed"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg h-16 leading-relaxed"
                         value={proj.description || ''}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newProj = [...portfolio.projects]
-                          newProj[idx].description = e.target.value
+                          newProj[idx] = { ...newProj[idx], description: e.target.value }
                           handleUpdate({ projects: newProj })
                         }}
                       />
@@ -871,59 +1037,91 @@ export default function Editor() {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Education Section */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4">
-              <div className="flex justify-between items-center select-none">
-                <div
+            <section className="bg-surface border border-border rounded-2xl p-4">
+              <div className="flex justify-between items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={openSections.education}
                   onClick={() => toggleSection('education')}
-                  className="flex items-center gap-2 cursor-pointer flex-1"
+                  className="flex items-center gap-2 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
                 >
-                  <h3 className="font-bold text-sm text-slate-900">Education ({portfolio.education?.length || 0})</h3>
-                  {openSections.education ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-                </div>
+                  <h2 className="font-display font-bold text-sm text-foreground">
+                    Education ({portfolio.education?.length || 0})
+                  </h2>
+                  {openSections.education ? (
+                    <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={addEducation}
-                  className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs"
+                  className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add
                 </button>
               </div>
 
               {openSections.education && (
-                <div className="mt-4 space-y-4">
+                <div className="mt-4 space-y-3">
                   {portfolio.education?.map((edu, idx) => (
-                    <div key={edu.id} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+                    <div key={edu.id} className="bg-surface-subtle/50 border border-border rounded-xl p-3.5 space-y-2.5">
                       <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-slate-500">Education #{idx + 1}</span>
-                        <button
-                          onClick={() => deleteItem('education', idx)}
-                          className="p-1 text-red-500 hover:bg-red-50 rounded"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <span className="font-mono text-xs font-semibold text-muted-foreground">
+                          Education #{idx + 1}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Move education ${idx + 1} up`}
+                            onClick={() => moveItem('education', idx, 'up')}
+                            disabled={idx === 0}
+                            className="p-1 hover:bg-surface rounded text-muted-foreground hover:text-foreground disabled:opacity-25"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move education ${idx + 1} down`}
+                            onClick={() => moveItem('education', idx, 'down')}
+                            disabled={idx === portfolio.education.length - 1}
+                            className="p-1 hover:bg-surface rounded text-muted-foreground hover:text-foreground disabled:opacity-25"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete education ${idx + 1}`}
+                            onClick={() => deleteItem('education', idx)}
+                            className="p-1 text-red-600 hover:bg-red-50 rounded ml-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <input
                         type="text"
                         placeholder="Institution / University"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg"
                         value={edu.institution}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newEdu = [...portfolio.education]
-                          newEdu[idx].institution = e.target.value
+                          newEdu[idx] = { ...newEdu[idx], institution: e.target.value }
                           handleUpdate({ education: newEdu })
                         }}
                       />
                       <input
                         type="text"
                         placeholder="Degree / Certificate"
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                        className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg"
                         value={edu.degree}
-                        onChange={e => {
+                        onChange={(e) => {
                           const newEdu = [...portfolio.education]
-                          newEdu[idx].degree = e.target.value
+                          newEdu[idx] = { ...newEdu[idx], degree: e.target.value }
                           handleUpdate({ education: newEdu })
                         }}
                       />
@@ -931,22 +1129,22 @@ export default function Editor() {
                         <input
                           type="text"
                           placeholder="Start Year"
-                          className="w-1/2 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                          className="studio-input w-1/2 px-2.5 py-1.5 text-xs rounded-lg"
                           value={edu.startDate || ''}
-                          onChange={e => {
+                          onChange={(e) => {
                             const newEdu = [...portfolio.education]
-                            newEdu[idx].startDate = e.target.value
+                            newEdu[idx] = { ...newEdu[idx], startDate: e.target.value }
                             handleUpdate({ education: newEdu })
                           }}
                         />
                         <input
                           type="text"
                           placeholder="Graduation Year"
-                          className="w-1/2 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                          className="studio-input w-1/2 px-2.5 py-1.5 text-xs rounded-lg"
                           value={edu.endDate || ''}
-                          onChange={e => {
+                          onChange={(e) => {
                             const newEdu = [...portfolio.education]
-                            newEdu[idx].endDate = e.target.value
+                            newEdu[idx] = { ...newEdu[idx], endDate: e.target.value }
                             handleUpdate({ education: newEdu })
                           }}
                         />
@@ -955,17 +1153,25 @@ export default function Editor() {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Skills Section */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4">
-              <div
+            <section className="bg-surface border border-border rounded-2xl p-4">
+              <button
+                type="button"
+                aria-expanded={openSections.skills}
                 onClick={() => toggleSection('skills')}
-                className="flex justify-between items-center cursor-pointer select-none"
+                className="w-full flex justify-between items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
               >
-                <h3 className="font-bold text-sm text-slate-900">Skills ({portfolio.skills?.length || 0})</h3>
-                {openSections.skills ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-              </div>
+                <h2 className="font-display font-bold text-sm text-foreground">
+                  Skills ({portfolio.skills?.length || 0})
+                </h2>
+                {openSections.skills ? (
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                )}
+              </button>
 
               {openSections.skills && (
                 <div className="mt-3 space-y-3">
@@ -973,31 +1179,32 @@ export default function Editor() {
                     <input
                       type="text"
                       placeholder="Add a new skill (e.g. TypeScript, AWS)..."
-                      className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+                      className="studio-input flex-1 px-3 py-1.5 rounded-lg text-xs"
                       value={newSkillInput}
-                      onChange={e => setNewSkillInput(e.target.value)}
+                      onChange={(e) => setNewSkillInput(e.target.value)}
                       onKeyDown={addSkill}
                     />
                     <button
                       type="button"
                       onClick={addSkill}
-                      className="px-3 py-1.5 bg-slate-950 text-white rounded-lg text-xs font-bold"
+                      className="px-3.5 py-1.5 bg-foreground hover:bg-neutral-800 text-primary-foreground rounded-lg text-xs font-semibold transition-colors"
                     >
                       Add
                     </button>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
-                    {portfolio.skills?.map(skill => (
+                    {portfolio.skills?.map((skill) => (
                       <span
                         key={skill.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-700 shadow-2xs"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface-subtle border border-border rounded-full text-xs font-medium text-foreground"
                       >
                         {skill.name}
                         <button
                           type="button"
+                          aria-label={`Remove ${skill.name}`}
                           onClick={() => removeSkill(skill.id)}
-                          className="hover:text-red-600 font-bold"
+                          className="text-muted-foreground hover:text-red-600 font-bold leading-none"
                         >
                           ×
                         </button>
@@ -1006,119 +1213,139 @@ export default function Editor() {
                   </div>
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Contact & Links Section */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4">
-              <div className="flex justify-between items-center select-none">
-                <div
-                  onClick={() => toggleSection('links')}
-                  className="flex items-center gap-2 cursor-pointer flex-1"
-                >
-                  <h3 className="font-bold text-sm text-slate-900">Contact & Links ({portfolio.links?.length || 0})</h3>
-                  {openSections.links ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => addLink('LinkedIn', 'https://linkedin.com/in/')}
-                    className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs"
-                  >
-                    <Plus className="w-3 h-3" /> LinkedIn
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => addLink('GitHub', 'https://github.com/')}
-                    className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs"
-                  >
-                    <Plus className="w-3 h-3" /> GitHub
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => addLink('X', 'https://x.com/')}
-                    className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs"
-                  >
-                    <Plus className="w-3 h-3" /> X
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => addLink('Instagram', 'https://instagram.com/')}
-                    className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs"
-                  >
-                    <Plus className="w-3 h-3" /> Instagram
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => addLink()}
-                    className="text-xs font-bold text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs ml-auto"
-                  >
-                    <Plus className="w-3 h-3" /> Custom
-                  </button>
-                </div>
-              </div>
+            <section className="bg-surface border border-border rounded-2xl p-4">
+              <button
+                type="button"
+                aria-expanded={openSections.links}
+                onClick={() => toggleSection('links')}
+                className="w-full flex justify-between items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
+              >
+                <h2 className="font-display font-bold text-sm text-foreground">
+                  Contact & Links ({portfolio.links?.length || 0})
+                </h2>
+                {openSections.links ? (
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                )}
+              </button>
 
               {openSections.links && (
-                <div className="mt-4 space-y-4">
+                <div className="mt-3 space-y-3">
+                  {/* Quick-Add Toolbar inside expanded panel */}
+                  <div className="flex flex-wrap gap-1.5 pb-1">
+                    <button
+                      type="button"
+                      onClick={() => addLink('LinkedIn', 'https://linkedin.com/in/')}
+                      className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3 h-3" /> LinkedIn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addLink('GitHub', 'https://github.com/')}
+                      className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3 h-3" /> GitHub
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addLink('X', 'https://x.com/')}
+                      className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3 h-3" /> X
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addLink('Instagram', 'https://instagram.com/')}
+                      className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3 h-3" /> Instagram
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addLink()}
+                      className="text-xs font-semibold text-foreground bg-surface-subtle border border-border hover:border-border-strong px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3 h-3" /> Custom
+                    </button>
+                  </div>
+
                   {/* Dedicated Email Field */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2 shadow-2xs">
-                    <label className="block text-xs font-bold text-slate-700">Email Address</label>
+                  <div className="bg-surface-subtle/50 border border-border rounded-xl p-3.5 space-y-1.5">
+                    <label htmlFor="editor-contact-email" className="block text-xs font-semibold text-foreground">
+                      Email Address
+                    </label>
                     <input
+                      id="editor-contact-email"
                       type="email"
                       placeholder="you@example.com"
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                      className="studio-input w-full px-2.5 py-1.5 text-xs rounded-lg"
                       value={(() => {
-                        const idx = portfolio.links?.findIndex(l => l.label.toLowerCase() === 'email') ?? -1;
-                        return idx >= 0 ? portfolio.links[idx].url.replace('mailto:', '') : '';
+                        const idx =
+                          portfolio.links?.findIndex((l) => l.label.toLowerCase() === 'email') ?? -1
+                        return idx >= 0 ? portfolio.links[idx].url.replace('mailto:', '') : ''
                       })()}
-                      onChange={e => {
-                        const newLinks = [...(portfolio.links || [])];
-                        const val = e.target.value;
-                        const url = val ? `mailto:${val}` : '';
-                        const idx = newLinks.findIndex(l => l.label.toLowerCase() === 'email');
-                        if (idx >= 0) {
-                          newLinks[idx].url = url;
-                        } else if (val) {
-                          newLinks.push({ id: 'link-' + Date.now(), label: 'Email', url });
+                      onChange={(e) => {
+                        const newLinks = [...(portfolio.links || [])]
+                        const val = e.target.value.trim()
+                        const idx = newLinks.findIndex((l) => l.label.toLowerCase() === 'email')
+                        if (!val) {
+                          if (idx >= 0) newLinks.splice(idx, 1)
+                        } else {
+                          const url = `mailto:${val}`
+                          if (idx >= 0) {
+                            newLinks[idx] = { ...newLinks[idx], url }
+                          } else {
+                            newLinks.push({ id: 'link-' + Date.now(), label: 'Email', url })
+                          }
                         }
-                        handleUpdate({ links: newLinks });
+                        handleUpdate({ links: newLinks })
                       }}
                     />
                   </div>
 
                   {/* Social & Other Links */}
                   {(portfolio.links || []).map((link, idx) => {
-                    if (link.label.toLowerCase() === 'email') return null;
+                    if (link.label.toLowerCase() === 'email') return null
                     return (
-                      <div key={link.id} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+                      <div key={link.id} className="bg-surface-subtle/50 border border-border rounded-xl p-3.5 space-y-2">
                         <div className="flex justify-between items-center">
-                          <span className="text-xs font-bold text-slate-500">Link #{idx + 1}</span>
+                          <span className="font-mono text-xs font-semibold text-muted-foreground">
+                            Link #{idx + 1}
+                          </span>
                           <button
+                            type="button"
+                            aria-label={`Delete link ${link.label || idx + 1}`}
                             onClick={() => deleteItem('links', idx)}
-                            className="p-1 text-red-500 hover:bg-red-50 rounded"
+                            className="p-1 text-red-600 hover:bg-red-50 rounded"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-col sm:flex-row gap-2">
                           <input
                             type="text"
-                            placeholder="Label (e.g. Email, LinkedIn)"
-                            className="w-1/3 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                            placeholder="Label (e.g. LinkedIn)"
+                            className="studio-input w-full sm:w-1/3 px-2.5 py-1.5 text-xs rounded-lg"
                             value={link.label}
-                            onChange={e => {
+                            onChange={(e) => {
                               const newLinks = [...(portfolio.links || [])]
-                              newLinks[idx].label = e.target.value
+                              newLinks[idx] = { ...newLinks[idx], label: e.target.value }
                               handleUpdate({ links: newLinks })
                             }}
                           />
                           <input
                             type="text"
-                            placeholder="URL (e.g. mailto:hello@example.com or https://...)"
-                            className="w-2/3 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                            placeholder="URL (https://...)"
+                            className="studio-input w-full sm:w-2/3 px-2.5 py-1.5 text-xs rounded-lg"
                             value={link.url}
-                            onChange={e => {
+                            onChange={(e) => {
                               const newLinks = [...(portfolio.links || [])]
-                              newLinks[idx].url = e.target.value
+                              newLinks[idx] = { ...newLinks[idx], url: e.target.value }
                               handleUpdate({ links: newLinks })
                             }}
                           />
@@ -1128,82 +1355,97 @@ export default function Editor() {
                   })}
                 </div>
               )}
-            </div>
+            </section>
           </div>
         )}
       </div>
 
-      {/* Live Preview Pane */}
+      {/* Right Pane: Live Preview */}
       <div
-        className={`flex-1 md:flex-[1.4] flex flex-col bg-[#edf4f9] min-w-0 ${activeTab === 'edit' ? 'hidden md:flex' : 'flex'
-          }`}
+        className={`flex-1 md:flex-[1.4] flex flex-col bg-background min-w-0 ${
+          activeTab === 'edit' ? 'hidden md:flex' : 'flex'
+        }`}
       >
         {/* Preview Top Toolbar */}
         <div className="shrink-0 z-30">
-          {/* Main toolbar row */}
-          <div className="p-3 sm:px-6 flex flex-wrap sm:flex-nowrap justify-center sm:justify-between items-center gap-3 sm:gap-0 bg-white/60 backdrop-blur-md border-b border-slate-200/70">
+          <div className="px-3 xl:px-5 py-2 xl:py-0 xl:h-13 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 bg-surface border-b border-border">
             {/* Viewport switcher */}
-            <div className="flex items-center gap-1 bg-white/80 p-1 rounded-full border border-slate-200 shadow-2xs">
+            <div className="order-1 flex items-center gap-1 bg-surface-subtle p-1 rounded-full border border-border shrink-0">
               <button
+                type="button"
                 onClick={() => setViewport('desktop')}
-                className={`p-1.5 rounded-full transition-all ${viewport === 'desktop' ? 'bg-slate-950 text-white' : 'text-slate-500 hover:text-slate-900'
-                  }`}
+                className={`p-1.5 rounded-full transition-colors ${
+                  viewport === 'desktop'
+                    ? 'bg-foreground text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
                 title="Desktop View"
+                aria-label="Desktop View"
               >
                 <Monitor className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
                 onClick={() => setViewport('mobile')}
-                className={`p-1.5 rounded-full transition-all ${viewport === 'mobile' ? 'bg-slate-950 text-white' : 'text-slate-500 hover:text-slate-900'
-                  }`}
+                className={`p-1.5 rounded-full transition-colors ${
+                  viewport === 'mobile'
+                    ? 'bg-foreground text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
                 title="Mobile View"
+                aria-label="Mobile View"
               >
                 <Smartphone className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Custom Domain Slug input */}
-            <div className={`flex items-center gap-1 border rounded-full px-2 sm:px-3 py-1 text-[11px] sm:text-xs shadow-2xs transition-all duration-300 ${
-              slugStatus === 'taken'
-                ? 'bg-red-50/90 border-red-300 ring-2 ring-red-200/50'
-                : slugStatus === 'available'
-                  ? 'bg-emerald-50/60 border-emerald-300 ring-2 ring-emerald-200/40'
-                  : 'bg-white/90 border-slate-200'
-            }`}>
-              <span className="text-slate-400 font-medium hidden sm:inline">https://</span>
+            {/* Snug Custom Domain Slug Input */}
+            <div
+              className={`order-3 xl:order-2 w-full xl:w-auto flex items-center justify-center xl:justify-start border rounded-full px-3 py-1.5 xl:py-1 text-xs font-mono transition-colors min-w-0 ${
+                slugStatus === 'taken'
+                  ? 'bg-red-50 border-red-300 ring-2 ring-red-200/60'
+                  : slugStatus === 'available'
+                  ? 'bg-emerald-50/70 border-emerald-300'
+                  : 'bg-surface-subtle border-border-strong'
+              }`}
+            >
+              <span className="text-muted-foreground">https://</span>
               <input
                 type="text"
-                className="bg-transparent text-slate-900 font-bold outline-none w-[70px] sm:w-[130px] text-[11px] sm:text-xs text-right sm:text-left"
+                aria-label="Portfolio URL slug"
+                style={{ width: `${Math.min(Math.max((portfolio.slug || '').length, 6), 20) + 0.5}ch` }}
+                className="bg-transparent text-foreground font-semibold outline-none min-w-[54px] max-w-[160px] text-xs"
                 value={portfolio.slug || ''}
-                onChange={e => handleUpdate({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
+                onChange={(e) =>
+                  handleUpdate({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })
+                }
                 placeholder="yourname"
               />
-              <span className="text-slate-500 font-medium">.portfolyo.works</span>
+              <span className="text-muted-foreground shrink-0">.portfolyo.works</span>
               {slugStatus === 'checking' && (
-                <Loader2 className="w-3.5 h-3.5 text-slate-400 animate-spin ml-1 shrink-0" />
+                <Loader2 className="w-3.5 h-3.5 text-muted-foreground animate-spin ml-1.5 shrink-0" />
               )}
               {slugStatus === 'taken' && (
-                <div className="w-4 h-4 rounded-full bg-red-100 flex items-center justify-center ml-1 shrink-0">
-                  <AlertTriangle className="w-2.5 h-2.5 text-red-500" />
-                </div>
+                <AlertTriangle className="w-3.5 h-3.5 text-red-600 ml-1.5 shrink-0" aria-label="Slug taken" />
               )}
               {slugStatus === 'available' && (
-                <div className="w-4 h-4 rounded-full bg-emerald-100 flex items-center justify-center ml-1 shrink-0">
-                  <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
-                </div>
+                <CheckCircle2
+                  className="w-3.5 h-3.5 text-emerald-600 ml-1.5 shrink-0"
+                  aria-label="Slug available"
+                />
               )}
             </div>
 
             {/* Publish & Share button */}
-            <div className="flex items-center gap-2">
+            <div className="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={handlePublish}
                 disabled={slugStatus === 'taken'}
-                className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full text-xs font-bold shadow-sm transition-all whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   slugStatus === 'taken'
-                    ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
-                    : 'bg-slate-950 hover:bg-slate-800 text-white hover:scale-105 active:scale-95'
+                    ? 'bg-muted text-muted-foreground cursor-not-allowed'
+                    : 'bg-foreground hover:bg-neutral-800 text-primary-foreground'
                 }`}
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Send className="w-3.5 h-3.5" />}
@@ -1214,8 +1456,9 @@ export default function Editor() {
                   href={getPortfolioPublicUrl(portfolio.slug)}
                   target="_blank"
                   rel="noreferrer"
-                  className="p-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-black hover:bg-slate-50 transition-colors shadow-2xs shrink-0"
+                  className="p-1.5 rounded-full bg-surface border border-border-strong text-foreground hover:bg-surface-subtle transition-colors shrink-0"
                   title={`Open live portfolio (${getPortfolioPublicUrl(portfolio.slug)})`}
+                  aria-label="Open live portfolio in new tab"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
@@ -1223,86 +1466,51 @@ export default function Editor() {
             </div>
           </div>
 
-          {/* Domain taken warning banner — slides in below toolbar */}
+          {/* Domain taken warning banner */}
           {slugStatus === 'taken' && (
             <div
-              className="slug-warning-banner mx-3 sm:mx-6 mt-2 mb-1"
-              style={{ animation: 'slideDown 0.35s cubic-bezier(0.16, 1, 0.3, 1)' }}
+              className="mx-3 sm:mx-5 mt-2.5"
+              style={{ animation: 'slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1)' }}
             >
-              <div className="relative overflow-hidden rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 via-amber-50/60 to-orange-50 shadow-lg shadow-red-100/40">
-                {/* Decorative shimmer bar */}
-                <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-red-400 via-amber-400 to-orange-400 rounded-t-2xl" />
-                
-                <div className="flex items-start gap-3 p-3.5 sm:p-4 pt-5">
-                  {/* Pulsing warning icon */}
-                  <div className="relative shrink-0 mt-0.5">
-                    <div className="absolute inset-0 bg-red-400/20 rounded-xl animate-ping" style={{ animationDuration: '2s' }} />
-                    <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-amber-500 flex items-center justify-center shadow-md shadow-red-200/50">
-                      <AlertTriangle className="w-4.5 h-4.5 text-white" strokeWidth={2.5} />
-                    </div>
-                  </div>
-
-                  {/* Warning content */}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] sm:text-sm font-bold text-red-900 leading-tight">
-                      Domain unavailable
-                    </p>
-                    <p className="text-[11px] sm:text-xs text-red-700/80 mt-0.5 leading-relaxed">
-                      <span className="font-semibold text-red-800">{portfolio.slug}.portfolyo.works</span>{' '}
-                      is already claimed by another user. Choose a unique slug to publish.
-                    </p>
-                    {/* Suggestion */}
-                    <button
-                      type="button"
-                      className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/80 hover:bg-white border border-red-200/70 text-[11px] font-semibold text-slate-700 hover:text-slate-900 transition-all hover:shadow-sm active:scale-[0.97]"
-                      onClick={() => handleUpdate({ slug: slugSuggestion })}
-                    >
-                      <Sparkles className="w-3 h-3 text-amber-500" />
-                      Try "{slugSuggestion}" instead
-                    </button>
-                  </div>
-
-                  {/* Dismiss / close context */}
-                  <div className="shrink-0">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100/80 text-[10px] font-bold text-red-600 uppercase tracking-wide">
-                      Taken
-                    </span>
-                  </div>
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-3.5 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* Domain available confirmation — subtle inline */}
-          {slugStatus === 'available' && portfolio.slug && portfolio.slug.length >= 2 && (
-            <div
-              className="mx-3 sm:mx-6 mt-2 mb-1"
-              style={{ animation: 'slideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1)' }}
-            >
-              <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/60">
-                <div className="w-6 h-6 rounded-lg bg-emerald-500 flex items-center justify-center shadow-sm shadow-emerald-200/50">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-red-950">
+                    Domain unavailable
+                  </p>
+                  <p className="text-xs text-red-800 mt-0.5">
+                    <span className="font-mono font-semibold">{portfolio.slug}.portfolyo.works</span> is already claimed.
+                  </p>
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-surface border border-red-200 text-xs font-semibold text-foreground hover:bg-red-100/40 transition-colors"
+                    onClick={() => handleUpdate({ slug: slugSuggestion })}
+                  >
+                    <Sparkles className="w-3 h-3 text-amber-600" />
+                    Try "{slugSuggestion}" instead
+                  </button>
                 </div>
-                <p className="text-[11px] sm:text-xs font-semibold text-emerald-800">
-                  <span className="font-bold">{portfolio.slug}.portfolyo.works</span> is available — you're good to go!
-                </p>
+                <span className="px-2 py-0.5 rounded-full bg-red-100 text-[10px] font-bold text-red-700 uppercase tracking-wide shrink-0">
+                  Taken
+                </span>
               </div>
             </div>
           )}
         </div>
 
         {/* Live Template Container */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-8 flex justify-center items-start">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 flex justify-center items-center">
           {viewport === 'mobile' ? (
-            <div className="w-[390px] h-[780px] max-w-full rounded-[42px] ring-8 ring-slate-900/90 shadow-2xl border-[6px] border-slate-900 overflow-hidden bg-white flex flex-col relative transition-all duration-300">
-              {/* Dynamic Island / Speaker Pill */}
-              <div className="absolute top-0 z-30 w-full flex justify-center py-2.5 pointer-events-none">
-                <div className="w-24 h-3.5 bg-black rounded-full border border-slate-800 flex items-center justify-end px-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-slate-800" />
+            <div className="w-[390px] h-full max-h-[760px] max-w-full rounded-[40px] ring-4 ring-neutral-900/15 border-[6px] border-neutral-900 overflow-hidden bg-neutral-900 flex flex-col shadow-2xl">
+              {/* Top Phone Bezel (above iframe so it never overlaps template navbar) */}
+              <div className="h-7 bg-neutral-900 shrink-0 flex items-center justify-center">
+                <div className="w-20 h-3 bg-black rounded-full border border-neutral-800 flex items-center justify-end px-1.5">
+                  <div className="w-1.5 h-1.5 rounded-full bg-neutral-700" />
                 </div>
               </div>
-              {/* Native Iframe Mobile Render */}
-              <div className="w-full flex-1">
+              <div className="w-full flex-1 bg-white overflow-hidden rounded-b-[32px]">
                 <iframe
                   ref={viewport === 'mobile' ? iframeRef : null}
                   src="/live-preview"
@@ -1312,20 +1520,20 @@ export default function Editor() {
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-5xl rounded-2xl shadow-xl border border-slate-200/80 bg-white transition-all duration-300 flex flex-col overflow-hidden" style={{ height: 'calc(100vh - 120px)', minHeight: '600px' }}>
+            <div className="w-full max-w-5xl h-full min-h-[520px] rounded-2xl shadow-xl border border-border-strong bg-surface flex flex-col overflow-hidden">
               {/* Browser Top Bar */}
-              <div className="bg-slate-100/90 border-b border-slate-200 px-4 py-2 flex items-center gap-2 shrink-0">
-                <div className="flex gap-1.5">
+              <div className="bg-surface-subtle border-b border-border px-4 py-2 flex items-center gap-2 shrink-0">
+                <div className="flex gap-1.5" aria-hidden="true">
                   <div className="w-2.5 h-2.5 rounded-full bg-rose-400" />
                   <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
                   <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                 </div>
-                <div className="flex-1 max-w-xs mx-auto bg-white rounded-md px-2.5 py-0.5 text-[11px] text-slate-600 text-center font-mono border border-slate-200 shadow-2xs truncate">
+                <div className="flex-1 max-w-xs mx-auto bg-surface rounded-md px-2.5 py-0.5 text-[11px] text-foreground text-center font-mono border border-border truncate">
                   {portfolio.slug}.portfolyo.works
                 </div>
               </div>
               {/* Desktop Render (Scaled Iframe) */}
-              <div ref={desktopContainerRef} className="w-full flex-1 overflow-hidden relative bg-slate-50">
+              <div ref={desktopContainerRef} className="w-full flex-1 overflow-hidden relative bg-surface-subtle">
                 <div
                   className="origin-top-left bg-white absolute top-0 left-0"
                   style={{
@@ -1337,7 +1545,7 @@ export default function Editor() {
                   <iframe
                     ref={viewport === 'desktop' ? iframeRef : null}
                     src="/live-preview"
-                    className="w-full h-full border-none shadow-sm"
+                    className="w-full h-full border-none"
                     title="Desktop Live Preview"
                   />
                 </div>
@@ -1349,5 +1557,3 @@ export default function Editor() {
     </div>
   )
 }
-
-

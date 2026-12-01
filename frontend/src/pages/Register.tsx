@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Sparkles, ArrowRight } from 'lucide-react'
+import { ArrowRight, AlertCircle, Mail, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { useSEO } from '../hooks/useSEO'
+import { BrandMark } from '../components/common/BrandMark'
 
 export default function Register() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const { register } = useAuth()
   const navigate = useNavigate()
 
@@ -19,114 +22,157 @@ export default function Register() {
     e.preventDefault()
     setError('')
     setInfo('')
+    setSubmitting(true)
     try {
       await register({ name, email, password })
       navigate('/dashboard')
     } catch (err: any) {
       const msg = err.message || 'Registration failed'
-      // If the message is about email confirmation, show it as info not error
       if (msg.toLowerCase().includes('check your email') || msg.toLowerCase().includes('confirm')) {
         setInfo(msg)
       } else {
         setError(msg)
       }
+    } finally {
+      setSubmitting(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#edf4f9] px-4 py-12">
-      <Link to="/" className="flex items-center gap-2.5 mb-8 group">
-        <div className="w-9 h-9 rounded-xl bg-black text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform duration-200">
-          <Sparkles className="w-4 h-4 text-white fill-white" />
-        </div>
-        <span className="font-display font-bold text-2xl text-slate-900 tracking-tight">
-          PortfoliAI
-        </span>
-      </Link>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-background text-foreground px-4 py-12 relative">
+      <div className="fixed inset-0 bg-studio-grid pointer-events-none opacity-60 z-0" aria-hidden="true" />
 
-      <div className="max-w-md w-full bg-white/80 backdrop-blur-md p-8 sm:p-10 rounded-3xl border border-slate-200/80 shadow-xl shadow-slate-200/50">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 tracking-tight">
-            Create an Account
-          </h2>
-          <p className="text-slate-500 text-sm mt-1.5">
-            Turn your resume into a stunning portfolio in seconds
+      <div className="relative z-10 w-full max-w-md flex flex-col items-center">
+        <div className="mb-8">
+          <BrandMark to="/" />
+        </div>
+
+        <div className="w-full studio-card p-7 sm:p-9 rounded-3xl">
+          <div className="text-center mb-7">
+            <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-foreground tracking-tight">
+              Create an Account
+            </h1>
+            <p className="text-muted-foreground text-sm mt-1.5">
+              Turn your resume into a stunning portfolio in seconds
+            </p>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-medium flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {info && (
+            <div
+              role="status"
+              className="mb-5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm font-medium flex items-start gap-2.5"
+            >
+              <Mail className="w-4 h-4 mt-0.5 shrink-0 text-blue-600" />
+              <span>{info}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="register-name" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+                Full Name
+              </label>
+              <input
+                id="register-name"
+                type="text"
+                required
+                placeholder="Jane Doe"
+                className="studio-input w-full px-3.5 py-2.5 rounded-xl text-sm"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={submitting}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="register-email" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+                Email address
+              </label>
+              <input
+                id="register-email"
+                type="email"
+                required
+                placeholder="you@example.com"
+                className="studio-input w-full px-3.5 py-2.5 rounded-xl text-sm"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={submitting}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="register-password" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="register-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  placeholder="••••••••"
+                  className="studio-input w-full px-3.5 py-2.5 pr-10 rounded-xl text-sm"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={submitting}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 pt-1">
+              <input
+                type="checkbox"
+                required
+                id="terms"
+                className="mt-0.5 w-4 h-4 rounded border-border-strong text-foreground focus:ring-blue-600"
+              />
+              <label htmlFor="terms" className="text-xs sm:text-sm text-muted-foreground leading-snug">
+                I agree to the{' '}
+                <Link to="/terms" className="font-semibold text-foreground hover:underline" target="_blank">
+                  Terms of Service
+                </Link>{' '}
+                and{' '}
+                <Link to="/privacy" className="font-semibold text-foreground hover:underline" target="_blank">
+                  Privacy Policy
+                </Link>
+                . I understand that my data will never be sold.
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full mt-2 bg-foreground hover:bg-neutral-800 text-primary-foreground py-3 rounded-xl font-semibold text-sm shadow-xs transition-colors flex items-center justify-center gap-2 group disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            >
+              <span>{submitting ? 'Creating Account...' : 'Create Account'}</span>
+              {!submitting && <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />}
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            Already have an account?{' '}
+            <Link to="/login" className="font-semibold text-foreground hover:underline">
+              Log in
+            </Link>
           </p>
         </div>
-
-        {error && (
-          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
-            {error}
-          </div>
-        )}
-        {info && (
-          <div className="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-sm">
-            ✉️ {info}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">Full Name</label>
-            <input 
-              type="text" 
-              required
-              placeholder="Jane Doe"
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white/90 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 transition-all text-sm"
-              value={name}
-              onChange={e => setName(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">Email address</label>
-            <input 
-              type="email" 
-              required
-              placeholder="you@example.com"
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white/90 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 transition-all text-sm"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">Password</label>
-            <input 
-              type="password" 
-              required
-              placeholder="••••••••"
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white/90 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 transition-all text-sm"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-            />
-          </div>
-          
-          <div className="flex items-start gap-2.5 mt-2">
-            <input 
-              type="checkbox" 
-              required
-              id="terms"
-              className="mt-1 w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
-            />
-            <label htmlFor="terms" className="text-sm text-slate-600 leading-snug">
-              I agree to the <Link to="/terms" className="font-semibold text-slate-900 hover:underline" target="_blank">Terms of Service</Link> and <Link to="/privacy" className="font-semibold text-slate-900 hover:underline" target="_blank">Privacy Policy</Link>. I understand that my data will never be sold.
-            </label>
-          </div>
-          
-          <button 
-            type="submit" 
-            className="w-full mt-2 bg-slate-950 hover:bg-slate-800 text-white py-3 rounded-xl font-semibold text-sm shadow-sm hover:shadow-md transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 group"
-          >
-            <span>Create Account</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-slate-500">
-          Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-slate-900 hover:underline">
-            Log in
-          </Link>
-        </p>
       </div>
     </div>
   )

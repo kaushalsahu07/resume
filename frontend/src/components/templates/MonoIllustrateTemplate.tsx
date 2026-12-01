@@ -196,7 +196,11 @@ export default function MonoIllustrateTemplate({ portfolio }: { portfolio: Portf
   const roleTitle = currentRole?.role || 'Frontend Developer'
   const locationText = 'Based In India.'
 
-  const emailLink = (portfolio.links || []).find(l => l.url.startsWith('mailto:') || l.label.toLowerCase().includes('email'))
+  const validLinks = (portfolio.links || []).filter((l) => {
+    const u = (l.url || '').trim()
+    return u !== '' && u !== 'https://' && u !== 'http://' && u !== 'mailto:'
+  })
+  const emailLink = validLinks.find(l => l.url.startsWith('mailto:') || l.label.toLowerCase().includes('email'))
 
   const navItems = [
     { label: 'About Me', href: '#about', id: 'about' },
@@ -347,9 +351,9 @@ export default function MonoIllustrateTemplate({ portfolio }: { portfolio: Portf
             </p>
 
             {/* High Contrast Social Square Buttons */}
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              {portfolio.links && portfolio.links.length > 0 ? (
-                portfolio.links.map(link => (
+            {validLinks.length > 0 && (
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                {validLinks.map(link => (
                   <a
                     key={link.id}
                     href={link.url}
@@ -361,46 +365,9 @@ export default function MonoIllustrateTemplate({ portfolio }: { portfolio: Portf
                   >
                     <SocialIcon url={link.url} label={link.label} className="w-5 h-5" />
                   </a>
-                ))
-              ) : (
-                <>
-                  <a
-                    href="https://github.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-black hover:bg-zinc-800 text-white flex items-center justify-center transition-all hover:scale-105 shadow-sm"
-                    aria-label="GitHub"
-                  >
-                    <SocialIcon url="https://github.com" label="GitHub" className="w-5 h-5" />
-                  </a>
-                  <a
-                    href="https://linkedin.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-black hover:bg-zinc-800 text-white flex items-center justify-center transition-all hover:scale-105 shadow-sm"
-                    aria-label="LinkedIn"
-                  >
-                    <SocialIcon url="https://linkedin.com" label="LinkedIn" className="w-5 h-5" />
-                  </a>
-                  <a
-                    href="https://twitter.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-black hover:bg-zinc-800 text-white flex items-center justify-center transition-all hover:scale-105 shadow-sm"
-                    aria-label="Twitter / X"
-                  >
-                    <SocialIcon url="https://twitter.com" label="Twitter" className="w-5 h-5" />
-                  </a>
-                  <a
-                    href={emailLink ? emailLink.url : `mailto:hello@example.com`}
-                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-black hover:bg-zinc-800 text-white flex items-center justify-center transition-all hover:scale-105 shadow-sm"
-                    aria-label="Email"
-                  >
-                    <SocialIcon url="mailto:hello@example.com" label="Email" className="w-5 h-5" />
-                  </a>
-                </>
-              )}
-            </div>
+                ))}
+              </div>
+            )}
 
           </div>
 
@@ -721,21 +688,23 @@ export default function MonoIllustrateTemplate({ portfolio }: { portfolio: Portf
             I seek to push the limits of creativity to solve high-impact user experience and engineering problems.
           </p>
 
-          <div className="pt-3">
-            <a
-              href={emailLink ? emailLink.url : `mailto:hello@example.com?subject=Hello%20${encodeURIComponent(name)}`}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-black hover:bg-zinc-800 text-white font-bold text-sm sm:text-base transition-all hover:scale-105 active:scale-95 shadow-md"
-            >
-              <Send className="w-4 h-4" />
-              <span>Say Hello Directly</span>
-            </a>
-          </div>
+          {emailLink && (
+            <div className="pt-3">
+              <a
+                href={emailLink.url}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-black hover:bg-zinc-800 text-white font-bold text-sm sm:text-base transition-all hover:scale-105 active:scale-95 shadow-md"
+              >
+                <Send className="w-4 h-4" />
+                <span>Say Hello Directly</span>
+              </a>
+            </div>
+          )}
         </div>
 
         {/* Social Square Icons in Footer */}
-        <div className="flex flex-wrap justify-center items-center gap-3 pt-2">
-          {portfolio.links && portfolio.links.length > 0 ? (
-            portfolio.links.map(link => (
+        {validLinks.length > 0 && (
+          <div className="flex flex-wrap justify-center items-center gap-3 pt-2">
+            {validLinks.map(link => (
               <a
                 key={link.id}
                 href={link.url}
@@ -747,30 +716,9 @@ export default function MonoIllustrateTemplate({ portfolio }: { portfolio: Portf
               >
                 <SocialIcon url={link.url} label={link.label} className="w-5 h-5" />
               </a>
-            ))
-          ) : (
-            <>
-              <a
-                href="https://github.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-black hover:bg-zinc-800 text-white flex items-center justify-center transition-all hover:scale-105 shadow-sm"
-                aria-label="GitHub"
-              >
-                <SocialIcon url="https://github.com" label="GitHub" className="w-5 h-5" />
-              </a>
-              <a
-                href="https://linkedin.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-black hover:bg-zinc-800 text-white flex items-center justify-center transition-all hover:scale-105 shadow-sm"
-                aria-label="LinkedIn"
-              >
-                <SocialIcon url="https://linkedin.com" label="LinkedIn" className="w-5 h-5" />
-              </a>
-            </>
-          )}
-        </div>
+            ))}
+          </div>
+        )}
 
         {/* Copyright Signature */}
         <div className="pt-8 border-t border-zinc-200 text-xs sm:text-sm text-zinc-500 font-medium">
